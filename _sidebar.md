@@ -5,6 +5,7 @@
   * [Home Network Local DNS](guides/home-network-local-dns.md)
   * [Home Assistant Zigbee](guides/home-assistant-zigbee.md)
   * [Torrent Client + PIA VPN](guides/torrent-client-pia-vpn.md)
+  * [Proxmox Backup & Recovery](guides/proxmox-backup-recovery.md)
 
 * **Repository**
   * [GitHub Repo](https://github.com/jermdw/jerm_ai_experiments)
