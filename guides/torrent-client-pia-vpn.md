@@ -1,6 +1,6 @@
 # Torrent Client Behind PIA VPN (qBittorrent + Gluetun Edition)
 
-Run qBittorrent on the homelab with every packet forced through a Private Internet Access (PIA) VPN tunnel, a built-in kill switch, and automatic port forwarding. It is built as a companion to the [Home Media Server guide](home-media-server.md): same Ubuntu Server + Docker Compose host, same `/mnt/media` storage, ready for Sonarr and Radarr.
+Run qBittorrent on the homelab with every packet forced through a Private Internet Access (PIA) VPN tunnel, a built-in kill switch, and automatic port forwarding. It is built as a companion to the [Home Media Server guide](home-media-server.md): same Proxmox host (or a plain Docker host), same `/mnt/media` storage, ready for Sonarr and Radarr.
 
 ---
 
@@ -63,7 +63,7 @@ flowchart LR
 
 ## 3. Prerequisites
 
-* Docker Engine and the Compose plugin installed (see [Home Media Server §6](home-media-server.md)), **or** a Proxmox VE host (see §4).
+* Docker Engine and the Compose plugin installed (see the [Home Media Server guide's appendix](home-media-server.md#appendix-plain-ubuntu-and-docker-host)), **or** a Proxmox VE host (see §4).
 * Your **PIA username** (`p1234567` format, not your email) and password, both shown in the PIA Client Control Panel.
 * Your user's UID/GID (`id -u` and `id -g`, usually `1000`).
 
@@ -710,13 +710,13 @@ cd ~/torrent && docker compose up -d
    ```
 
    A **2** at the start of a line means the file exists in two places but takes up the space of one.
-4. Add the library to Jellyfin. With the [Home Media Server guide's](home-media-server.md) mounts, that's `/media/tv` and `/media/movies`.
+4. Add the library to Jellyfin. With the [Home Media Server guide's](home-media-server.md) read-only mount, that's `/mnt/media/tv` and `/mnt/media/movies`.
 
 > [!TIP]
 > **Separate LXCs instead?** The community helper scripts have `sonarr.sh`, `radarr.sh` and `prowlarr.sh`. Each one needs its own `mp0` bind mount (§4.4) at the **same** `/data` path, its own `101000` ownership, and the Docker LXC's IP instead of `gluetun` as the qBittorrent host. It works, but there's more to set up than one compose file.
 
 > [!TIP]
-> **Requests for the household:** add **Jellyseerr** (`fallenbagel/jellyseerr`, port 5055) the same way. It connects to Jellyfin, Sonarr and Radarr, and gives everyone one page to request shows and movies.
+> **Requests for the household:** add **Jellyseerr** to this compose file. It connects to Jellyfin, Sonarr and Radarr, and gives everyone one page to request shows and movies. See [Home Media Server §9](home-media-server.md#_9-jellyseerr-requests-for-the-household).
 
 ---
 

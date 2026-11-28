@@ -296,6 +296,7 @@ http:
 | `npm.lab.seavy.dev` | http | `192.168.87.158:81` |
 | `zigbee.lab.seavy.dev` | http | `192.168.87.195:80` |
 | `jellyfin.lab.seavy.dev` | http | `192.168.87.161:8096` (Websockets ✅ for playback sync and remote control) |
+| `requests.lab.seavy.dev` | http | `<docker-lxc-ip>:5055` (Jellyseerr, [Home Media Server §9](home-media-server.md#_9-jellyseerr-requests-for-the-household)) |
 
 Adding a new service later only takes a new proxy host here. DNS and certificates already cover it.
 
