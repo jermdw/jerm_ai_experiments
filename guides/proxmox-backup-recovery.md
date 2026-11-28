@@ -39,11 +39,13 @@ flowchart LR
 
 | Item | Where | Notes |
 |---|---|---|
-| Backup share on the NAS | `192.168.87.163:/volume1/proxmox-backup` 🟡 | Same NAS as the media share in the [Torrent guide](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs) |
+| Backup share on the UGREEN NAS (UGOS Pro, 2 × 6 TB in RAID 1) | `192.168.87.163:/volume1/proxmox-backup` 🟡 | Same NAS as the media share in the [Torrent guide](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs) |
 | Proxmox storage ID | `nas-backup` | Mounted on the host at `/mnt/pve/nas-backup` |
 | Proxmox Backup Server (optional) | `<pbs-ip>` 🟡 | Only if you do [Section 9](#_9-optional-proxmox-backup-server) |
 
-> 🟡 `/volume1/...` is the path style the media share uses in the Torrent guide. Check yours with `showmount -e 192.168.87.163`.
+> 🟡 `.163` and `/volume1/...` follow the Torrent guide. UGOS Pro usually names the first storage pool's volume `volume1`, but check the real export path with `showmount -e 192.168.87.163` once the NAS is set up.
+>
+> **NAS not set up yet?** Do step 1, *Prepare the NAS*, in the Torrent guide's [Move media to a NAS](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs) first: an extended SMART test on each 6 TB drive, a RAID 1 pool, and a static IP. Then come back here.
 
 ---
 
@@ -60,7 +62,7 @@ A Proxmox backup job backs up **guests**: containers and VMs. It does **not** ba
 | Media library (`/mnt/media`) | The NAS | **Not covered here.** It's a bind mount, so vzdump never includes it |
 
 > [!IMPORTANT]
-> **Bind mounts are never in a vzdump backup.** The `mp0 /mnt/media` line in the Docker and Jellyfin containers is saved as a line in the container's config, but none of the files behind it are. That's what you want for a multi-terabyte library, but it means the media's only protection is the NAS's RAID 1 mirror and its snapshots. A mirror isn't a backup: a deleted file is gone from both drives. Turn on **scheduled Btrfs snapshots** for the media share on the NAS if you haven't, and see [Section 10](#_10-off-site-copy-3-2-1) for an off-site copy of anything you can't re-download.
+> **Bind mounts are never in a vzdump backup.** The `mp0 /mnt/media` line in the Docker and Jellyfin containers is saved as a line in the container's config, but none of the files behind it are. That's what you want for a multi-terabyte library, but it means the media's only protection is the NAS's RAID 1 mirror and its snapshots. A mirror isn't a backup: a deleted file is gone from both drives. Turn on **scheduled snapshots** for the media share on the NAS (UGOS Pro's **Snapshots** feature, which needs the volume to be Btrfs 🟡), and see [Section 10](#_10-off-site-copy-3-2-1) for an off-site copy of anything you can't re-download.
 
 ### How much space it takes
 
@@ -94,8 +96,9 @@ For a lab of small LXCs and a Home Assistant VM, one night's backup is usually a
 
 ### 3.1 Create the share on the NAS
 
-> 📍 **Run on:** the NAS's web UI
+> 📍 **Run on:** the UGREEN NAS's web UI (UGOS Pro)
 
+- **Turn on NFS first:** **Control Panel → File Service → NFS** 🟡.
 - Create a **new shared folder** `proxmox-backup`, separate from `media`. Keeping them apart means a full backup share can't stop downloads, and the NAS's media indexing apps never touch backups.
 - Turn on **NFS** for it with one rule, the same as the media share:
 
@@ -103,7 +106,7 @@ For a lab of small LXCs and a Home Assistant VM, one night's backup is usually a
 | :--- | :--- |
 | Client | The Proxmox host's IP only (`192.168.87.151`) |
 | Access | Read/write |
-| Squash | **No mapping**. vzdump writes as `root`, and a root-squashed share fails with `Permission denied` |
+| Squash | **No mapping** (UGOS Pro may call this *No squash* 🟡). vzdump writes as `root`, and a root-squashed share fails with `Permission denied` |
 | Async | On |
 
 - **Snapshots:** optional on this share. Each backup file is already a point-in-time copy.
@@ -454,7 +457,7 @@ PBS stores backups in chunks and only sends chunks that changed, so nightly back
 | Option | Protects against | Notes |
 |---|---|---|
 | **A separate small PC or old laptop** ⭐ | Host failure, guest mistakes | The standard setup. Install the PBS ISO on it, with a disk large enough for the datastore |
-| **A VM on the NAS** 🟡 | Host failure, guest mistakes | Only if the NAS can run VMs and has the RAM (PBS wants 2 GB or more). Keeps the hardware count down |
+| **A VM on the UGREEN NAS** 🟡 | Host failure, guest mistakes | UGOS Pro's **Virtual Machine** app runs on the Intel-based DXP models. Give PBS 2 GB RAM or more and put its datastore on the RAID 1 pool. Keeps the hardware count down, but check how much RAM your model has first |
 | **An LXC or VM on this Proxmox host** | Guest mistakes only | If the host dies, the backup server dies with it. Only worth it with an off-site sync ([Section 10](#_10-off-site-copy-3-2-1)) |
 
 ### Setup outline
@@ -493,7 +496,7 @@ The rule of thumb: **3** copies, on **2** kinds of storage, **1** somewhere else
 
 Pick one 🟡:
 
-- **The NAS's own cloud backup app** (Synology Hyper Backup, QNAP Hybrid Backup Sync, or similar) sends the `proxmox-backup` and `ha-backup` shares to a cloud bucket such as Backblaze B2 nightly, encrypted. Backing up only the last few days (or the weekly backups) keeps the cost to a few dollars a month.
+- **The NAS's own backup app** (UGOS Pro's **Sync & Backup** 🟡) sends the `proxmox-backup` and `ha-backup` shares to a cloud bucket such as Backblaze B2 nightly, encrypted. Backing up only the last few days (or the weekly backups) keeps the cost to a few dollars a month.
 - **A second NAS or USB disk at a relative's house** over Tailscale ([Local DNS guide §15](home-network-local-dns.md#_15-remote-access-tailscale-subnet-router)).
 - **With PBS:** a second PBS somewhere else, using **Remotes** and a **Sync Job** to pull a copy of the datastore. Encrypted backups stay encrypted on the remote.
 
