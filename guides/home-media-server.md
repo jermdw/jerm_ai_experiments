@@ -21,7 +21,7 @@ flowchart TD
     subgraph LAN["Home Network (192.168.87.0/24)"]
         AdGuard["AdGuard Home (192.168.87.157)<br/>*.lab.seavy.dev → .158"]
         NPM["Nginx Proxy Manager (192.168.87.158)<br/>wildcard cert *.lab.seavy.dev"]
-        NAS[("NAS (192.168.87.163)<br/>NFS export /volume1/media")]
+        NAS[("UGREEN NAS (192.168.87.165)<br/>NFS export /volume1/media")]
         TS["Tailscale subnet router (192.168.87.164)"]
         subgraph PVE["Proxmox VE on a Beelink mini PC (192.168.87.151)"]
             Mount[("/mnt/media<br/>NFS mount")]
@@ -55,7 +55,7 @@ flowchart TD
 | Jellyfin (LXC) | `192.168.87.161` | `jellyfin.lab.seavy.dev` | `8096` |
 | Docker LXC (CT 120) | `192.168.87.206` | — | Jellyseerr `5055` |
 | Jellyseerr | runs in the Docker LXC | `requests.lab.seavy.dev` | `5055` |
-| NAS | `192.168.87.163` | — | NFS |
+| UGREEN NAS (DXP4800 GT) | `192.168.87.165` | `nas.lab.seavy.dev` | NFS (v3) |
 | Nginx Proxy Manager | `192.168.87.158` | `npm.lab.seavy.dev` | `81` |
 
 These match the [Local DNS guide's network map](home-network-local-dns.md#network-map). Following along on a different network? Substitute your own addresses.
@@ -121,7 +121,7 @@ You should see `card0` (or `card1`) and `renderD128`. If `/dev/dri` is missing, 
 Jellyfin reads the same `/mnt/media` that Sonarr, Radarr and qBittorrent write to. On this lab, `/mnt/media` on the Proxmox host is an NFS mount of the NAS:
 
 ```text
-NAS 192.168.87.163:/volume1/media  ──NFS──►  Proxmox host /mnt/media
+NAS 192.168.87.165:/volume1/media  ──NFS──►  Proxmox host /mnt/media
                                               ├─ mp0 (read/write) ──►  Docker LXC /mnt/media
                                               └─ mp0 (read-only)  ──►  Jellyfin LXC /mnt/media
 ```
@@ -131,7 +131,7 @@ Setting up that mount (the NAS share, the `fstab` line, the `chattr +i` safeguar
 > 📍 **Run on:** Proxmox host shell
 
 ```bash
-findmnt /mnt/media           # SOURCE should be 192.168.87.163:/volume1/media
+findmnt /mnt/media           # SOURCE should be 192.168.87.165:/volume1/media
 ls /mnt/media                # downloads  movies  tv
 ```
 
@@ -422,7 +422,7 @@ cd ~/torrent && docker compose pull jellyseerr && docker compose up -d jellyseer
 
 ### Back up the Jellyfin LXC
 
-**Datacenter → Backup → Add**, select `100`, mode **Snapshot**. Bind mounts (`mp0`) are **not** included in Proxmox backups, so the backup holds only Jellyfin's config and database: small and quick. The NAS's Btrfs snapshots look after the media.
+**Datacenter → Backup → Add**, select `100`, mode **Snapshot**. Bind mounts (`mp0`) are **not** included in Proxmox backups, so the backup holds only Jellyfin's config and database: small and quick. Snapshots on the NAS look after the media.
 
 ### Check disk space
 

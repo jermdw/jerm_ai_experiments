@@ -56,6 +56,15 @@ Run qBittorrent with all of its traffic sent through Private Internet Access, wi
 
 ---
 
+## 🧪 Projects
+
+Side projects that live in their own repositories.
+
+### ⚽ [Matchday: Multi-League Score Ticker for the Ulanzi TC002](https://github.com/jermdw/matchday)
+An AWTRIX NG app that shows today's soccer scores from the leagues you follow, as a scrolling ticker or one game per page, and hides itself on days with no games.
+
+---
+
 ## 🛠 Project Structure
 
 ```text

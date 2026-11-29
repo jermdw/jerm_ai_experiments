@@ -47,6 +47,7 @@ This guide uses the real addresses on my network: a Google Wifi router (`192.168
 | Docker LXC (qBittorrent, Sonarr, Radarr, Jellyseerr) | `192.168.87.206` | `requests.lab.seavy.dev` (Jellyseerr) | Jellyseerr `http://…:5055` |
 | go2rtc (LXC) | `192.168.87.162` | — | |
 | Tailscale subnet router (LXC) | `192.168.87.164` | — | Tailscale admin console ([Section 15](#_15-remote-access-tailscale-subnet-router)) |
+| UGREEN NAS (DXP4800 GT) | `192.168.87.165` | `nas.lab.seavy.dev` | `http://…:9999` (UGOS Pro; NFS share for `/mnt/media`, [torrent guide](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs)) |
 | TC002 Now Playing (LXC) | `192.168.87.146` | — | |
 | AWTRIX clock (Ulanzi TC002) | `192.168.87.141` | — | `http://…:80` |
 | SONOFF Dongle Max (Zigbee) | `192.168.87.195` | `zigbee.lab.seavy.dev` | `http://…:80`, Zigbee TCP `6638` ([Zigbee guide](home-assistant-zigbee.md)) |
@@ -298,6 +299,7 @@ http:
 | `zigbee.lab.seavy.dev` | http | `192.168.87.195:80` |
 | `jellyfin.lab.seavy.dev` | http | `192.168.87.161:8096` (Websockets ✅ for playback sync and remote control) |
 | `requests.lab.seavy.dev` | http | `192.168.87.206:5055` (Jellyseerr, [Home Media Server §9](home-media-server.md#_9-jellyseerr-requests-for-the-household)) |
+| `nas.lab.seavy.dev` | http | `192.168.87.165:9999` (UGOS Pro web UI; it redirects `:80` to `:9999`, so point NPM at `9999` directly) |
 
 Adding a new service later only takes a new proxy host here. DNS and certificates already cover it.
 
