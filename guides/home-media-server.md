@@ -23,11 +23,11 @@ flowchart TD
         NPM["Nginx Proxy Manager (192.168.87.158)<br/>wildcard cert *.lab.seavy.dev"]
         NAS[("NAS (192.168.87.163)<br/>NFS export /volume1/media")]
         TS["Tailscale subnet router (192.168.87.164)"]
-        subgraph PVE["Proxmox VE host (192.168.87.151)"]
+        subgraph PVE["Proxmox VE on a Beelink mini PC (192.168.87.151)"]
             Mount[("/mnt/media<br/>NFS mount")]
             iGPU["Intel iGPU<br/>/dev/dri/renderD128"]
-            JF["Jellyfin LXC (192.168.87.161:8096)"]
-            subgraph Docker["Docker LXC (CT 120)"]
+            JF["Jellyfin LXC, CT 100 (192.168.87.161:8096)"]
+            subgraph Docker["Docker LXC, CT 120 (192.168.87.206)"]
                 Arr["Sonarr / Radarr / qBittorrent"]
                 Seerr["Jellyseerr (:5055)"]
             end
@@ -53,21 +53,19 @@ flowchart TD
 | :--- | :--- | :--- | :--- |
 | Proxmox VE host | `192.168.87.151` | `pve.lab.seavy.dev` | `8006` |
 | Jellyfin (LXC) | `192.168.87.161` | `jellyfin.lab.seavy.dev` | `8096` |
-| Docker LXC (CT 120) | `<docker-lxc-ip>` | — | Jellyseerr `5055` |
+| Docker LXC (CT 120) | `192.168.87.206` | — | Jellyseerr `5055` |
 | Jellyseerr | runs in the Docker LXC | `requests.lab.seavy.dev` | `5055` |
 | NAS | `192.168.87.163` | — | NFS |
 | Nginx Proxy Manager | `192.168.87.158` | `npm.lab.seavy.dev` | `81` |
 
 These match the [Local DNS guide's network map](home-network-local-dns.md#network-map). Following along on a different network? Substitute your own addresses.
 
-> ❓ **To confirm:** the Jellyfin container ID (written `<jellyfin-ctid>` below), the Docker LXC's IP, and whether `requests.lab.seavy.dev` is the name you want for Jellyseerr.
-
 ### Where commands run
 
 | Place | How to open it | Prompt looks like | Used for |
 | :--- | :--- | :--- | :--- |
 | **Proxmox host shell** | Web UI → your node → **Shell** | `root@pve:~#` | `pct` commands, `/etc/pve/lxc/*.conf`, the NFS mount |
-| **Inside the Jellyfin LXC** | `pct enter <jellyfin-ctid>` | `root@jellyfin:~#` | `vainfo`, Jellyfin service and updates |
+| **Inside the Jellyfin LXC** | `pct enter 100` | `root@jellyfin:~#` | `vainfo`, Jellyfin service and updates |
 | **Inside the Docker LXC** | `pct enter 120` | `root@docker:~#` | Jellyseerr (`docker compose`) |
 
 ---
@@ -82,7 +80,13 @@ These match the [Local DNS guide's network map](home-network-local-dns.md#networ
 
 ## 2. Hardware: Intel Quick Sync (QSV)
 
-> ❓ **To confirm:** this assumes the Proxmox host is the old Intel Core i7 machine from the earlier version of this guide. If the host is a different CPU, check its generation in the table below.
+Proxmox runs on a **Beelink mini PC**. Most Beelink models use an Intel chip with Quick Sync, including the low-power N-series (N100, N150, N200, N305), which handles 4K HDR HEVC and AV1 decoding. To see which CPU yours has:
+
+```bash
+grep -m1 'model name' /proc/cpuinfo
+```
+
+> ❓ **To confirm:** the Beelink's exact CPU, so the settings in §7.3 can be tied to the right row below.
 
 Quick Sync offloads video decoding and encoding to dedicated silicon on the Intel graphics die, so several 1080p or 4K transcodes run at a few percent CPU.
 
@@ -92,8 +96,9 @@ Quick Sync offloads video decoding and encoding to dedicated silicon on the Inte
 | **6th Gen** | Skylake | i7-6700 | Full | Full (Decode/Encode) | No | No |
 | **7th–10th Gen** | Kaby Lake / Comet Lake | i7-7700, i7-8700, i7-10700 | Full | Full | **Full (4K HDR)** | No |
 | **11th+ Gen** | Tiger / Alder Lake | i7-11700, i7-12700 | Full | Full | Full | **Full** |
+| **N-series** | Alder Lake-N / Twin Lake | N100, N150, N305 | Full | Full | Full | **Full** |
 
-### BIOS settings on the Proxmox host
+### BIOS settings on the Beelink
 
 1. **Integrated graphics: Enabled.** Leave the iGPU on even if a discrete GPU is installed.
 2. **Restore on AC Power Loss: Power On.** After a power cut, the host comes back by itself. Pair this with the boot-order fix in the torrent guide so containers wait for the NAS.
@@ -148,7 +153,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/Proxmo
 - Keep the container **unprivileged** (the default).
 - About **2 cores, 2–4 GB RAM and 16 GB disk**. The library database, poster artwork and the transcode cache live on this disk. The media itself doesn't.
 - Give it the address `192.168.87.161`, either as a static IP in the script's advanced settings or with a DHCP reservation on the router, like the other LXCs.
-- Note the container ID. This guide writes it as `<jellyfin-ctid>`.
+- Note the container ID. On this lab it's `100`, which the commands below use.
 
 > ❓ **To confirm:** that the existing Jellyfin LXC was made with this helper script, and is unprivileged. If it was installed by hand or in Docker, sections 5 and 6 still apply, but the package and service names differ.
 
@@ -163,7 +168,7 @@ The container needs the render node, `/dev/dri/renderD128`, and permission to us
 > 📍 **Run on:** Proxmox host shell
 
 ```bash
-pct config <jellyfin-ctid> | grep -E '^dev|^lxc'
+pct config 100 | grep -E '^dev|^lxc'
 ```
 
 If the helper script already added a `dev0: /dev/dri/renderD128,...` line, skip to 5.3.
@@ -173,21 +178,21 @@ If the helper script already added a `dev0: /dev/dri/renderD128,...` line, skip 
 Find the `render` group's ID **inside** the container. It's often different from the host's:
 
 ```bash
-pct exec <jellyfin-ctid> -- getent group render     # e.g. render:x:104:jellyfin
+pct exec 100 -- getent group render     # e.g. render:x:104:jellyfin
 ```
 
 Then pass the device with that group ID and restart:
 
 ```bash
-pct set <jellyfin-ctid> -dev0 /dev/dri/renderD128,gid=104    # use the number from above
-pct reboot <jellyfin-ctid>
+pct set 100 -dev0 /dev/dri/renderD128,gid=104    # use the number from above
+pct reboot 100
 ```
 
 You can do the same in the web UI: **CT → Resources → Add → Device Passthrough**, path `/dev/dri/renderD128`, GID in CT `104`.
 
 ### 5.3 Verify inside the container
 
-> 📍 **Run on:** inside the Jellyfin LXC (`pct enter <jellyfin-ctid>`)
+> 📍 **Run on:** inside the Jellyfin LXC (`pct enter 100`)
 
 ```bash
 ls -l /dev/dri/renderD128                  # group should be "render"
@@ -216,9 +221,9 @@ You should see entries like `VAProfileH264High : VAEntrypointVLD` (decode) and `
 > 📍 **Run on:** Proxmox host shell
 
 ```bash
-pct set <jellyfin-ctid> -mp0 /mnt/media,mp=/mnt/media,ro=1
-pct reboot <jellyfin-ctid>
-pct exec <jellyfin-ctid> -- ls /mnt/media
+pct set 100 -mp0 /mnt/media,mp=/mnt/media,ro=1
+pct reboot 100
+pct exec 100 -- ls /mnt/media
 ```
 
 **Why read-only:** Jellyfin only needs to read the files. A read-only mount means nothing in Jellyfin (a plugin, a metadata setting, a mistaken delete in the UI) can change or remove media that Sonarr and Radarr manage.
@@ -303,8 +308,6 @@ flowchart LR
 
 It runs in the **Docker LXC** beside Sonarr and Radarr, so it can reach them by container name.
 
-> ❓ **To confirm:** that you'd rather run Jellyseerr in the Docker LXC than in its own helper-script LXC. A separate LXC also works; use the Docker LXC's IP instead of `sonarr` and `radarr` below.
-
 ### 9.1 Add the service
 
 > 📍 **Run on:** inside the Docker LXC (`pct enter 120`)
@@ -343,7 +346,7 @@ docker compose logs -f jellyseerr        # wait for "Server ready on port 5055"
 | :--- | :--- |
 | Domain Names | `requests.lab.seavy.dev` |
 | Scheme | `http` |
-| Forward Hostname / IP | `<docker-lxc-ip>` |
+| Forward Hostname / IP | `192.168.87.206` |
 | Forward Port | `5055` |
 | Websockets Support | ✅ |
 | Block Common Exploits | ✅ |
@@ -419,13 +422,13 @@ cd ~/torrent && docker compose pull jellyseerr && docker compose up -d jellyseer
 
 ### Back up the Jellyfin LXC
 
-**Datacenter → Backup → Add**, select `<jellyfin-ctid>`, mode **Snapshot**. Bind mounts (`mp0`) are **not** included in Proxmox backups, so the backup holds only Jellyfin's config and database: small and quick. The NAS's Btrfs snapshots look after the media.
+**Datacenter → Backup → Add**, select `100`, mode **Snapshot**. Bind mounts (`mp0`) are **not** included in Proxmox backups, so the backup holds only Jellyfin's config and database: small and quick. The NAS's Btrfs snapshots look after the media.
 
 ### Check disk space
 
 ```bash
-pct exec <jellyfin-ctid> -- df -h /          # container disk: database, artwork, transcode cache
-pct resize <jellyfin-ctid> rootfs +8G        # if it's getting full
+pct exec 100 -- df -h /          # container disk: database, artwork, transcode cache
+pct resize 100 rootfs +8G        # if it's getting full
 ```
 
 A large library's artwork and the transcode cache can outgrow 16 GB. **Dashboard → Playback → Transcoding → Delete segments** on (the default) keeps the cache from piling up.
@@ -439,7 +442,7 @@ A large library's artwork and the transcode cache can outgrow 16 GB. **Dashboard
 | Playback fails as soon as it transcodes; log shows `Failed to initialise VAAPI` or `No VA display found` | Render node not passed through, or wrong GID | §5: `pct config` should show `dev0: /dev/dri/renderD128,gid=<render gid in CT>`, and `id jellyfin` should list `render` |
 | `vainfo` works as root but transcoding still fails | `jellyfin` user isn't in the `render` group | `usermod -aG render,video jellyfin && systemctl restart jellyfin` |
 | Session shows **Transcoding** but CPU is at 100% | Hardware decoding on, but the codec isn't supported by this CPU generation, so it falls back to software | Untick codecs your CPU can't do (§2 table) |
-| Libraries empty after a reboot | Proxmox started the Jellyfin LXC before the NAS was mounted | On the host: `mount /mnt/media && pct reboot <jellyfin-ctid>` ([torrent guide §12, step 7](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs)) |
+| Libraries empty after a reboot | Proxmox started the Jellyfin LXC before the NAS was mounted | On the host: `mount /mnt/media && pct reboot 100` ([torrent guide §12, step 7](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs)) |
 | New episodes don't show up until the next scan | NFS doesn't send change notifications | Add the **Emby / Jellyfin** connection in Sonarr and Radarr (§7.2) |
 | `https://jellyfin.lab.seavy.dev` loads, but playback progress doesn't save or the remote-control button is missing | Websockets off in the NPM proxy host | Turn on **Websockets Support** (§8) |
 | Jellyseerr: `Failed to connect to Jellyfin` during setup | Used the `lab` name, which the Docker LXC can't resolve | Use `http://192.168.87.161:8096` (§9.3) |

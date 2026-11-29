@@ -1059,8 +1059,8 @@ The **same number in the first column** means the import is a hardlink. Differen
 > 📍 **Run on:** Proxmox host shell
 
 ```bash
-pct set <jellyfin-ctid> -mp0 /mnt/media,mp=/mnt/media,ro=1
-pct reboot <jellyfin-ctid>
+pct set 100 -mp0 /mnt/media,mp=/mnt/media,ro=1
+pct reboot 100
 ```
 
 In Jellyfin, add libraries pointing at `/mnt/media/movies` and `/mnt/media/tv`. Keeping Jellyfin on the Proxmox host means it keeps using the host's iGPU for transcoding (often Intel Quick Sync, which is better supported than a NAS's AMD or ARM chip).
@@ -1071,7 +1071,7 @@ In Jellyfin, add libraries pointing at `/mnt/media/movies` and `/mnt/media/tv`. 
 - **Proxmox booted while the NAS was down:** the media containers started with the empty, read-only folder. When the NAS is back:
 
 ```bash
-mount /mnt/media && pct reboot 120 && pct reboot <jellyfin-ctid>
+mount /mnt/media && pct reboot 120 && pct reboot 100
 ```
 
 A container keeps the bind mount it started with, so it only sees the NAS after a restart.
