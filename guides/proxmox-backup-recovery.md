@@ -2,9 +2,6 @@
 
 Back up everything on the Proxmox host (every LXC, the Home Assistant VM, and the host's own configuration) to the NAS every night, and know exactly how to get it back. The guide starts with Proxmox's built-in **vzdump** backups to an NFS share, which needs nothing new to install, then covers **Proxmox Backup Server (PBS)** as an upgrade for deduplicated, incremental backups.
 
-> [!WARNING]
-> **Draft.** Lines marked 🟡 are guesses about this lab (NAS model and paths, IDs, schedules, retention) that need checking before this is published.
-
 ---
 
 ## Architecture Overview
@@ -18,7 +15,7 @@ flowchart LR
             Host["Host config<br/>/etc, /usr/local/sbin, /root"]
             Job["Nightly vzdump job<br/>+ host config script"]
         end
-        subgraph NAS["NAS (192.168.87.163), RAID 1"]
+        subgraph NAS["NAS (192.168.87.165), RAID 1"]
             Media[("media share<br/>/mnt/media library")]
             Backup[("proxmox-backup share<br/>dump/ + host/")]
         end
@@ -39,13 +36,13 @@ flowchart LR
 
 | Item | Where | Notes |
 |---|---|---|
-| Backup share on the UGREEN NAS (UGOS Pro, 2 × 6 TB in RAID 1) | `192.168.87.163:/volume1/proxmox-backup` 🟡 | Same NAS as the media share in the [Torrent guide](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs) |
+| Backup share on the UGREEN NAS (UGOS Pro, 2 × 6 TB in RAID 1) | `192.168.87.165:/volume1/proxmox-backup` | Same NAS as the media share in the [Torrent guide](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs) |
 | Proxmox storage ID | `nas-backup` | Mounted on the host at `/mnt/pve/nas-backup` |
-| Proxmox Backup Server (optional) | `<pbs-ip>` 🟡 | Only if you do [Section 9](#_9-optional-proxmox-backup-server) |
+| Proxmox Backup Server (optional) | `<pbs-ip>` | Only if you do [Section 9](#_9-optional-proxmox-backup-server) |
 
-> 🟡 `.163` and `/volume1/...` follow the Torrent guide. UGOS Pro usually names the first storage pool's volume `volume1`, but check the real export path with `showmount -e 192.168.87.163` once the NAS is set up.
+> UGOS Pro usually names the first storage pool's volume `volume1`. Check the real export path with `showmount -e 192.168.87.165` from the Proxmox host once the share exists.
 >
-> **NAS not set up yet?** Do step 1, *Prepare the NAS*, in the Torrent guide's [Move media to a NAS](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs) first: an extended SMART test on each 6 TB drive, a RAID 1 pool, and a static IP. Then come back here.
+> **NAS not set up yet?** Do step 1, *Prepare the NAS*, in the Torrent guide's [Move media to a NAS](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs) first: an extended SMART test on each 6 TB drive, a RAID 1 pool, and a static IP. That guide's examples use `192.168.87.163`; this NAS is at `192.168.87.165`. Then come back here.
 
 ---
 
@@ -62,7 +59,7 @@ A Proxmox backup job backs up **guests**: containers and VMs. It does **not** ba
 | Media library (`/mnt/media`) | The NAS | **Not covered here.** It's a bind mount, so vzdump never includes it |
 
 > [!IMPORTANT]
-> **Bind mounts are never in a vzdump backup.** The `mp0 /mnt/media` line in the Docker and Jellyfin containers is saved as a line in the container's config, but none of the files behind it are. That's what you want for a multi-terabyte library, but it means the media's only protection is the NAS's RAID 1 mirror and its snapshots. A mirror isn't a backup: a deleted file is gone from both drives. Turn on **scheduled snapshots** for the media share on the NAS (UGOS Pro's **Snapshots** feature, which needs the volume to be Btrfs 🟡), and see [Section 10](#_10-off-site-copy-3-2-1) for an off-site copy of anything you can't re-download.
+> **Bind mounts are never in a vzdump backup.** The `mp0 /mnt/media` line in the Docker and Jellyfin containers is saved as a line in the container's config, but none of the files behind it are. That's what you want for a multi-terabyte library, but it means the media's only protection is the NAS's RAID 1 mirror and its snapshots. A mirror isn't a backup: a deleted file is gone from both drives. Turn on **scheduled snapshots** for the media share on the NAS (UGOS Pro's **Snapshots** feature, which needs a Btrfs volume), and see [Section 10](#_10-off-site-copy-3-2-1) for an off-site copy of anything you can't re-download.
 
 ### How much space it takes
 
@@ -98,7 +95,7 @@ For a lab of small LXCs and a Home Assistant VM, one night's backup is usually a
 
 > 📍 **Run on:** the UGREEN NAS's web UI (UGOS Pro)
 
-- **Turn on NFS first:** **Control Panel → File Service → NFS** 🟡.
+- **Turn on NFS first** in UGOS Pro's file service settings (the menu location varies a little between UGOS versions).
 - Create a **new shared folder** `proxmox-backup`, separate from `media`. Keeping them apart means a full backup share can't stop downloads, and the NAS's media indexing apps never touch backups.
 - Turn on **NFS** for it with one rule, the same as the media share:
 
@@ -106,7 +103,7 @@ For a lab of small LXCs and a Home Assistant VM, one night's backup is usually a
 | :--- | :--- |
 | Client | The Proxmox host's IP only (`192.168.87.151`) |
 | Access | Read/write |
-| Squash | **No mapping** (UGOS Pro may call this *No squash* 🟡). vzdump writes as `root`, and a root-squashed share fails with `Permission denied` |
+| Squash | **No mapping** (some UGOS versions call it *No squash*). vzdump writes as `root`, and a root-squashed share fails with `Permission denied` |
 | Async | On |
 
 - **Snapshots:** optional on this share. Each backup file is already a point-in-time copy.
@@ -122,8 +119,8 @@ For a lab of small LXCs and a Home Assistant VM, one night's backup is usually a
 | Field | Value |
 |---|---|
 | ID | `nas-backup` |
-| Server | `192.168.87.163` |
-| Export | pick `/volume1/proxmox-backup` 🟡 from the list |
+| Server | `192.168.87.165` |
+| Export | pick `/volume1/proxmox-backup` from the list |
 | Content | **Backup** only (untick Disk image and Container) |
 | Nodes | your node (`pve`) |
 
@@ -132,7 +129,7 @@ For a lab of small LXCs and a Home Assistant VM, one night's backup is usually a
 Or from the host shell:
 
 ```bash
-pvesm add nfs nas-backup --server 192.168.87.163 --export /volume1/proxmox-backup --content backup --options vers=4.2
+pvesm add nfs nas-backup --server 192.168.87.165 --export /volume1/proxmox-backup --content backup --options vers=4.2
 pvesm status                      # nas-backup should be "active"
 df -h /mnt/pve/nas-backup         # shows the NAS's free space
 ```
@@ -153,13 +150,13 @@ df -h /mnt/pve/nas-backup         # shows the NAS's free space
 |---|---|---|
 | Node | `pve` | |
 | Storage | `nas-backup` | |
-| Schedule | `02:30` 🟡 | Before the weekly trim (Sun 03:30) and after the house is quiet |
+| Schedule | `02:30` | Before the weekly trim (Sun 03:30) and after the house is quiet |
 | Selection mode | **All** | New containers are included automatically |
 | Mode | **Snapshot** | No downtime. `local-lvm` supports snapshots, so containers keep running |
 | Compression | **ZSTD** | Fast and small. The default |
-| Notification | **Always** at first, **On failure only** once it's reliable 🟡 | See below |
+| Notification | **Always** at first, **On failure only** once it's reliable | See below |
 
-**Retention tab** (untick **Keep all backups**) 🟡:
+**Retention tab** (untick **Keep all backups**):
 
 | Keep | Count |
 |---|---|
@@ -172,7 +169,7 @@ That gives a week of nightly restore points, a month of weekly ones, and three m
 
 **Note Template tab:** `{{guestname}}`. The guest's name then shows next to each backup in the list, which helps when you restore.
 
-**Advanced tab, optional:** set **Fleecing** to `local-lvm` 🟡. During a VM backup, Proxmox has to read each block before the VM can write over it. Over NFS that can make the Home Assistant VM sluggish while it backs up. Fleecing buffers those blocks on the fast local disk instead. It needs free space in the thin pool while the job runs.
+**Advanced tab, optional:** set **Fleecing** to `local-lvm`. During a VM backup, Proxmox has to read each block before the VM can write over it. Over NFS that can make the Home Assistant VM sluggish while it backs up. Fleecing buffers those blocks on the fast local disk instead. It needs free space in the thin pool while the job runs.
 
 Click **Create**, then select the job and click **Run now** to take the first backup. Watch it in the task log at the bottom of the screen.
 
@@ -192,7 +189,7 @@ vzdump-lxc-157-2026_11_29-02_30_02.log          # its log
 ```
 
 > [!TIP]
-> **Getting the failure email.** Proxmox 8.1 and later sends job results through **Datacenter → Notifications**. The default target emails `root@pam`, so set an address on that user (**Datacenter → Permissions → Users → root → Edit → E-Mail**). Many home ISPs block outbound mail on port 25, so if nothing arrives, add an **SMTP** target there that uses your mail provider, or a **Gotify** or **webhook** target that notifies your phone. 🟡
+> **Getting the failure email.** Proxmox 8.1 and later sends job results through **Datacenter → Notifications**. The default target emails `root@pam`, so set an address on that user (**Datacenter → Permissions → Users → root → Edit → E-Mail**). Many home ISPs block outbound mail on port 25, so if nothing arrives, add an **SMTP** target there that uses your mail provider, or a **Gotify** or **webhook** target that notifies your phone.
 
 ### Start order after a power cut
 
@@ -235,9 +232,9 @@ Without the agent the backup still works, but it captures the disk as if the pow
 
 > 📍 **Run on:** Home Assistant web UI
 
-1. On the NAS, create a folder `ha-backup` 🟡 and share it over **SMB** or **NFS** to `192.168.87.148`.
+1. On the NAS, create a folder `ha-backup` and share it over **SMB** or **NFS** to `192.168.87.148`.
 2. **Settings → System → Storage → Add network storage**: name `nas`, usage **Backup**, the NAS's IP and share.
-3. **Settings → System → Backups → Backup settings**: turn on **automatic backups**, daily, keep `7` 🟡, and tick both **This system** and **nas** as locations.
+3. **Settings → System → Backups → Backup settings**: turn on **automatic backups**, daily, keep `7`, and tick both **This system** and **nas** as locations.
 4. **Download the backup emergency kit** when Home Assistant offers it, and save the **encryption key** in your password manager. Without it, Home Assistant's backups can't be restored, from any location.
 
 > 💡 A Home Assistant backup saved to the VM's own disk is also inside every Proxmox backup of the VM. The `nas` location is what still exists if the VM and its Proxmox backups are both lost.
@@ -317,7 +314,7 @@ latest <adguard-ctid>
 pct restore 999 "$(latest <adguard-ctid>)" --storage local-lvm --unique
 pct set 999 --delete net0 --onboot 0     # no network: the copy has AdGuard's static IP
 pct start 999
-pct exec 999 -- ls -l /opt/AdGuardHome/   # 🟡 helper-script install path
+pct exec 999 -- ls -l /opt/AdGuardHome/   # helper-script install path
 pct exec 999 -- head /opt/AdGuardHome/AdGuardHome.yaml
 pct stop 999 && pct destroy 999
 ```
@@ -348,7 +345,7 @@ Without PBS there's no file browser, but a container backup is just a compressed
 
 ```bash
 mkdir -p /root/restore && cd /root/restore
-tar -I zstd -xf "$(latest <npm-ctid>)" ./data/database.sqlite   # 🟡 NPM helper-script data path
+tar -I zstd -xf "$(latest <npm-ctid>)" ./data/database.sqlite   # NPM helper-script data path; list the archive if yours differs
 ls -l /root/restore/data/
 ```
 
@@ -374,7 +371,7 @@ pct config <ctid> | grep -E '^mp|^net'    # check the bind mount and network are
 pct start <ctid>
 ```
 
-> 🟡 Bind-mount lines (`mp0: /mnt/media,mp=/mnt/media`) are stored in the backup's config and should come back with it. If `pct config` doesn't show them, add them back with the `pct set <ctid> -mp0 …` line from the [Torrent guide §4.4](torrent-client-pia-vpn.md#_44-bind-mount-the-download-storage). The files on the NAS are never touched by a restore.
+> Bind-mount lines (`mp0: /mnt/media,mp=/mnt/media`) are stored in the backup's config and should come back with it. If `pct config` doesn't show them, add them back with the `pct set <ctid> -mp0 …` line from the [Torrent guide §4.4](torrent-client-pia-vpn.md#_44-bind-mount-the-download-storage). The files on the NAS are never touched by a restore.
 
 ### 8.2 Home Assistant broke
 
@@ -457,7 +454,7 @@ PBS stores backups in chunks and only sends chunks that changed, so nightly back
 | Option | Protects against | Notes |
 |---|---|---|
 | **A separate small PC or old laptop** ⭐ | Host failure, guest mistakes | The standard setup. Install the PBS ISO on it, with a disk large enough for the datastore |
-| **A VM on the UGREEN NAS** 🟡 | Host failure, guest mistakes | UGOS Pro's **Virtual Machine** app runs on the Intel-based DXP models. Give PBS 2 GB RAM or more and put its datastore on the RAID 1 pool. Keeps the hardware count down, but check how much RAM your model has first |
+| **A VM on the UGREEN NAS** | Host failure, guest mistakes | UGOS Pro's **Virtual Machine** app runs on the Intel-based DXP models. Give PBS 2 GB RAM or more and put its datastore on the RAID 1 pool. Keeps the hardware count down, but check how much RAM your model has first |
 | **An LXC or VM on this Proxmox host** | Guest mistakes only | If the host dies, the backup server dies with it. Only worth it with an off-site sync ([Section 10](#_10-off-site-copy-3-2-1)) |
 
 ### Setup outline
@@ -494,9 +491,9 @@ PBS_REPOSITORY='pve@pbs@<pbs-ip>:homelab' PBS_PASSWORD="$(cat /root/.pbs-pass)" 
 
 The rule of thumb: **3** copies, on **2** kinds of storage, **1** somewhere else. Right now the backups are on the NAS, in the same house as the Proxmox host. A fire, a burst pipe, a power surge or ransomware on the network could take both.
 
-Pick one 🟡:
+Pick one:
 
-- **The NAS's own backup app** (UGOS Pro's **Sync & Backup** 🟡) sends the `proxmox-backup` and `ha-backup` shares to a cloud bucket such as Backblaze B2 nightly, encrypted. Backing up only the last few days (or the weekly backups) keeps the cost to a few dollars a month.
+- **The NAS's own backup app** (UGOS Pro's **Sync & Backup**) sends the `proxmox-backup` and `ha-backup` shares to a cloud bucket such as Backblaze B2 nightly, encrypted. Backing up only the last few days (or the weekly backups) keeps the cost to a few dollars a month.
 - **A second NAS or USB disk at a relative's house** over Tailscale ([Local DNS guide §15](home-network-local-dns.md#_15-remote-access-tailscale-subnet-router)).
 - **With PBS:** a second PBS somewhere else, using **Remotes** and a **Sync Job** to pull a copy of the datastore. Encrypted backups stay encrypted on the remote.
 
@@ -508,7 +505,7 @@ Home Assistant can also send its own backups to **Home Assistant Cloud** (Nabu C
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Job fails: `storage 'nas-backup' is not online` | NAS off, asleep, or its IP changed | Check the NAS is up at `192.168.87.163`, then `pvesm status`. Turn off disk hibernation for the backup volume if the NAS sleeps |
+| Job fails: `storage 'nas-backup' is not online` | NAS off, asleep, or its IP changed | Check the NAS is up at `192.168.87.165`, then `pvesm status`. Turn off disk hibernation for the backup volume if the NAS sleeps |
 | `Permission denied` or `unable to create temporary directory` on the share | NFS rule squashes root | Set the backup share's NFS squash to **No mapping** ([Section 3.1](#_31-create-the-share-on-the-nas)) |
 | VM backup log: `guest-fsfreeze-freeze failed - got timeout` | Guest agent option off, or not restarted since turning it on | Turn on **QEMU Guest Agent** in the VM's Options, then **shut down and start** the VM ([Section 5](#snapshot-mode-needs-the-guest-agent)) |
 | Container shows a lock icon; `CT is locked (backup)` | A backup job was interrupted | `pct unlock <ctid>` (`qm unlock <vmid>` for a VM) |
