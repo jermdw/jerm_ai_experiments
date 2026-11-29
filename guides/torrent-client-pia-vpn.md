@@ -963,7 +963,7 @@ NAS (RAID 1 pool)  ──NFS──►  Proxmox host /mnt/media  ──bind mount
 
 - **Test refurbished or used drives first.** Run an **extended SMART test** on each drive before you create a pool (about 10–12 hours for a 6 TB drive). Return any drive that fails or shows reallocated or pending sectors.
 - **Create a RAID 1 (mirror) pool** for two drives. Use Btrfs if offered, so you can take snapshots. A mirror survives a dead drive, but it isn't a backup: deleting a file deletes it on both drives. Snapshots cover that.
-- **Give the NAS a static IP** outside the router's DHCP pool (this guide uses `192.168.87.163`), with DNS pointing at your usual server.
+- **Give the NAS a static IP** outside the router's DHCP pool (this guide uses `192.168.87.165`), with DNS pointing at your usual server.
 - **Create one shared folder** (here `media`) and turn on **NFS** with one rule:
 
 | Setting | Value |
@@ -974,6 +974,7 @@ NAS (RAID 1 pool)  ──NFS──►  Proxmox host /mnt/media  ──bind mount
 | Async | On |
 
 - **Turn off the NAS's own photo, media and AI indexing apps for this folder.** Otherwise they keep reading and thumbnailing torrents while they download.
+- **Turn off the recycle bin for this folder** if the NAS adds one (UGOS creates a `#recycle` folder in the share). Otherwise files that Radarr replaces during an upgrade can sit in the bin and keep using space.
 
 **2. Test the share**
 
@@ -981,14 +982,18 @@ NAS (RAID 1 pool)  ──NFS──►  Proxmox host /mnt/media  ──bind mount
 
 ```bash
 apt install -y nfs-common
-showmount -e 192.168.87.163                    # lists the exports; note the full path, e.g. /volume1/media
+showmount -e 192.168.87.165                    # lists the exports; note the full path, e.g. /volume1/media
 mkdir -p /mnt/nas-tmp
-mount -t nfs4 192.168.87.163:/volume1/media /mnt/nas-tmp
+mount -t nfs -o vers=3 192.168.87.165:/volume1/media /mnt/nas-tmp
 touch /mnt/nas-tmp/test && chown 101000:101000 /mnt/nas-tmp/test && ls -ln /mnt/nas-tmp/test
-rm /mnt/nas-tmp/test
+ln /mnt/nas-tmp/test /mnt/nas-tmp/test2 && stat -c '%h links' /mnt/nas-tmp/test   # 2 links = hardlinks work
+rm /mnt/nas-tmp/test /mnt/nas-tmp/test2
 ```
 
 `ls -ln` must show `101000 101000`. If it shows another number, or `chown` fails, change the NFS rule's squash setting before you continue. Otherwise the containers won't be able to write.
+
+> [!NOTE]
+> **Why NFSv3 (`vers=3`):** on UGOS Pro, an NFSv4 mount of `/volume1/media` fails with "No such file or directory", because v4 exports use a different path. v3 works with the path `showmount` prints, and it supports everything this setup needs (hardlinks, ownership, `hard` mounts). Pinning the version in fstab also stops the client from trying v4 at every boot.
 
 **3. Copy the data**
 
@@ -1008,12 +1013,16 @@ rsync -aHnc --itemize-changes --exclude=lost+found /mnt/media/ /mnt/nas-tmp/    
 
 > 📍 **Run on:** Proxmox host shell
 
+Stop **every** container that bind-mounts `/mnt/media` (the Docker LXC is already stopped; also Jellyfin). A running container keeps the old disk mounted inside it and would keep serving the old copy without any error.
+
 ```bash
+pct shutdown <jellyfin-ctid>
 umount /mnt/nas-tmp
-umount /mnt/media
+umount /mnt/media                                            # "target is busy" means something still uses it; find it before going on
+lsattr -d /mnt/media                                         # should show "i"; if not: chattr +i /mnt/media
 cp /etc/fstab /etc/fstab.bak-$(date +%Y%m%d)
 sed -i 's|^/dev/pve/media |#/dev/pve/media |' /etc/fstab      # keep the old line, commented out
-echo "192.168.87.163:/volume1/media /mnt/media nfs4 _netdev,hard,noatime,x-systemd.mount-timeout=180 0 0" >> /etc/fstab
+echo "192.168.87.165:/volume1/media /mnt/media nfs vers=3,_netdev,hard,noatime,x-systemd.mount-timeout=180 0 0" >> /etc/fstab
 systemctl daemon-reload
 mount /mnt/media
 findmnt /mnt/media                                           # SOURCE should be the NAS
@@ -1041,8 +1050,12 @@ systemctl daemon-reload
 
 ```bash
 pct start 120
+pct start <jellyfin-ctid>
 pct exec 120 -- df -h /mnt/media              # should show the NAS's size
+pct exec 120 -- docker exec -u 1000:1000 radarr sh -c 'touch /data/downloads/t && ln /data/downloads/t /data/movies/t && stat -c "%h links" /data/movies/t; rm /data/downloads/t /data/movies/t'
 ```
+
+The `docker exec` test must print `2 links`. Run it **as the app user (`-u 1000:1000`)**, not as root. On NFS the NAS checks permissions, and root inside an unprivileged container is just UID `100000` to it, so a root test fails with "Permission denied" even when the apps are fine.
 
 Resume the torrents. Then import something (or use the §10.7 end-to-end test) and compare inode numbers inside the LXC:
 
@@ -1078,7 +1091,13 @@ A container keeps the bind mount it started with, so it only sees the NAS after 
 
 **8. Remove the old volume (after a week)**
 
-Once everything has run from the NAS for a week, delete the local volume. This gives its space back to the thin pool:
+The old volume is your only other copy until the NAS is proven, so delete it only when **all** of these are true:
+
+- Everything has run from the NAS for a week.
+- Both drives passed the extended SMART test.
+- The RAID 1 pool has finished its first sync and shows as healthy.
+
+Deleting it gives its space back to the thin pool:
 
 ```bash
 lvremove pve/media
@@ -1086,7 +1105,10 @@ sed -i '\|^#/dev/pve/media |d' /etc/fstab
 lvs pve                                         # data pool now has that space back
 ```
 
-Also delete the `/mnt/media` line from the weekly trim script (above). `fstrim` only works on local disks, so on NFS it just logs a harmless "not supported" error. The NAS looks after its own drives.
+Also update the weekly trim script (above) when you switch over: delete its `fstrim -v /mnt/media` line, and change `pct fstrim "$id"` to `pct fstrim "$id" --ignore-mountpoints 1`. `fstrim` only works on local disks. The NAS looks after its own drives.
+
+> [!NOTE]
+> **qBittorrent preallocation over NFS:** NFSv3 has no way to reserve file space, so with **Pre-allocate disk space for all files** on, the client writes the space out bit by bit when a torrent starts. That's harmless but can make big torrents slow to start. If it bothers you, turn the option off (Tools → Options → Downloads).
 
 > [!TIP]
 > **Add a small UPS** for both the Proxmox host and the NAS. Most "Proxmox booted while the NAS was down" cases come from a power cut where the NAS was still starting up, and a UPS avoids them.
