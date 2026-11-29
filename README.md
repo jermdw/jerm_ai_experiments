@@ -12,15 +12,15 @@ A collection of AI experiments, homelab setup guides, and technical walkthroughs
 
 ## 📚 Guides & Walkthroughs
 
-### 🎬 [Home Media Server Setup Guide (Old Intel i7 Edition)](guides/home-media-server.md)
-A comprehensive guide to repurposing an old Intel Core i7 PC into a high-performance, power-efficient home media server.
-- **Hardware Acceleration**: Intel Quick Sync Video (QSV) transcode capabilities across CPU generations.
-- **Operating Systems**: Ubuntu Server 24.04 LTS vs Debian, TrueNAS SCALE, Unraid, and Proxmox VE.
-- **BIOS & Hardware Tuning**: Headless boot, AC power recovery, and iGPU configuration.
-- **Storage**: Automounting media drives persistently using `/etc/fstab`.
-- **Docker Compose**: Production-ready Jellyfin stack with `/dev/dri` hardware acceleration passthrough.
-- **Security & Remote Access**: Zero-port-forwarding remote streaming via Tailscale.
-- **Arr Stack Overview**: Radarr, Sonarr, Prowlarr, and Jellyseerr companion services.
+### 🎬 [Home Media Server Guide (Jellyfin on Proxmox Edition)](guides/home-media-server.md)
+Jellyfin in an unprivileged Proxmox LXC, with the library on a NAS and a trusted HTTPS name.
+- **Hardware Acceleration**: Intel Quick Sync (QSV) codec support by CPU generation, and passing `/dev/dri/renderD128` into the LXC with `dev0`.
+- **NAS Storage**: The host's NFS mount at `/mnt/media`, bind-mounted read-only into Jellyfin.
+- **Library Updates**: Sonarr and Radarr notifying Jellyfin, since NFS doesn't send change events.
+- **HTTPS**: `jellyfin.lab.seavy.dev` through Nginx Proxy Manager, with Websockets and known-proxy settings.
+- **Jellyseerr**: Household requests at `requests.lab.seavy.dev`, wired to Jellyfin sign-in, Sonarr and Radarr.
+- **Remote Access**: The Tailscale subnet router, with no open ports.
+- **Maintenance & Troubleshooting**: Updates, LXC backups, disk space, and common transcoding and proxy problems.
 
 ### 🌐 [Home Network Local DNS Guide (seavy.dev Edition)](guides/home-network-local-dns.md)
 Reach every homelab service by name (`pve.lab.seavy.dev`) with trusted HTTPS and no open ports.
@@ -84,7 +84,7 @@ An AWTRIX NG app that shows today's soccer scores from the leagues you follow, a
 ├── _sidebar.md                 # Navigation sidebar for Docsify
 ├── .nojekyll                   # Bypasses Jekyll processing for GitHub Pages
 ├── guides/
-│   ├── home-media-server.md    # Dedicated Intel i7 Media Server guide
+│   ├── home-media-server.md    # Jellyfin on Proxmox media server guide
 │   ├── home-network-local-dns.md # Local DNS + reverse proxy + wildcard TLS guide
 │   ├── home-assistant-zigbee.md  # Zigbee coordinator (SONOFF Dongle Max) + ZHA guide
 │   ├── torrent-client-pia-vpn.md # qBittorrent + Gluetun + PIA VPN guide
