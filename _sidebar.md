@@ -5,6 +5,7 @@
   * [Home Network Local DNS](guides/home-network-local-dns.md)
   * [Home Assistant Zigbee](guides/home-assistant-zigbee.md)
   * [Torrent Client + PIA VPN](guides/torrent-client-pia-vpn.md)
+  * [Proxmox Backup & Recovery](guides/proxmox-backup-recovery.md)
 
 * **Projects**
   * [Matchday: TC002 Score Ticker](https://github.com/jermdw/matchday)

@@ -54,6 +54,17 @@ Run qBittorrent with all of its traffic sent through Private Internet Access, wi
 - **Moving media to a NAS**: An NFS share mounted at the same `/mnt/media` path, a hardlink-preserving copy, boot-order safety, and a read-only Jellyfin mount.
 - **Sonarr, Radarr & Prowlarr**: Compose services, a single `/mnt/media:/data` mount for hardlinked imports, download client and indexer sync setup, adding indexers with optional FlareSolverr for Cloudflare-protected sites, and an end-to-end test.
 
+### 💾 [Proxmox Backup & Recovery Guide (vzdump + PBS Edition)](guides/proxmox-backup-recovery.md)
+Back up every LXC, the Home Assistant VM, and the Proxmox host's own config to the NAS nightly, and restore any of it.
+- **What's covered**: Guests vs host config, and why bind-mounted media is never in a vzdump backup.
+- **NAS backup storage**: A dedicated NFS share added as Proxmox storage, with the root-squash setting vzdump needs.
+- **Nightly job**: Snapshot mode, ZSTD, retention, failure notifications, fleecing, and DNS-first start order.
+- **Home Assistant**: Whole-VM backups plus Home Assistant's own backups to the NAS, and the QEMU guest agent for clean snapshots.
+- **Host config**: A nightly tarball of `/etc`, `/root` and `/usr/local` for the setup from the other guides.
+- **Restores**: Safe test restores next to the originals, single-file extraction, and a full host rebuild in order.
+- **Proxmox Backup Server**: Where to run it, a least-privilege user, encryption keys, and verify jobs.
+- **Off-site copy**: 3-2-1 options for the backup share.
+
 ---
 
 ## 🧪 Projects
@@ -76,6 +87,7 @@ An AWTRIX NG app that shows today's soccer scores from the leagues you follow, a
 │   ├── home-media-server.md    # Dedicated Intel i7 Media Server guide
 │   ├── home-network-local-dns.md # Local DNS + reverse proxy + wildcard TLS guide
 │   ├── home-assistant-zigbee.md  # Zigbee coordinator (SONOFF Dongle Max) + ZHA guide
-│   └── torrent-client-pia-vpn.md # qBittorrent + Gluetun + PIA VPN guide
+│   ├── torrent-client-pia-vpn.md # qBittorrent + Gluetun + PIA VPN guide
+│   └── proxmox-backup-recovery.md # vzdump / PBS backups and restores for Proxmox
 └── prompts/                    # Experiment prompt archives
 ```
