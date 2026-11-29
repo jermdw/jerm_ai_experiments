@@ -42,7 +42,7 @@ flowchart LR
 
 > UGOS Pro usually names the first storage pool's volume `volume1`. Check the real export path with `showmount -e 192.168.87.165` from the Proxmox host once the share exists.
 >
-> **NAS not set up yet?** Do step 1, *Prepare the NAS*, in the Torrent guide's [Move media to a NAS](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs) first: an extended SMART test on each 6 TB drive, a RAID 1 pool, and a static IP. That guide's examples use `192.168.87.163`; this NAS is at `192.168.87.165`. Then come back here.
+> **NAS not set up yet?** Do step 1, *Prepare the NAS*, in the Torrent guide's [Move media to a NAS](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs) first: an extended SMART test on each 6 TB drive, a RAID 1 pool, and a static IP. Then come back here.
 
 ---
 
@@ -122,6 +122,7 @@ For a lab of small LXCs and a Home Assistant VM, one night's backup is usually a
 | Server | `192.168.87.165` |
 | Export | pick `/volume1/proxmox-backup` from the list |
 | Content | **Backup** only (untick Disk image and Container) |
+| NFS Version | **3** (UGOS Pro rejects an NFSv4 mount of a `/volume1/...` path) |
 | Nodes | your node (`pve`) |
 
 **Backup Retention** tab: leave it empty. Retention is set on the job in Section 4, so it's all in one place.
@@ -129,7 +130,7 @@ For a lab of small LXCs and a Home Assistant VM, one night's backup is usually a
 Or from the host shell:
 
 ```bash
-pvesm add nfs nas-backup --server 192.168.87.165 --export /volume1/proxmox-backup --content backup --options vers=4.2
+pvesm add nfs nas-backup --server 192.168.87.165 --export /volume1/proxmox-backup --content backup --options vers=3
 pvesm status                      # nas-backup should be "active"
 df -h /mnt/pve/nas-backup         # shows the NAS's free space
 ```
