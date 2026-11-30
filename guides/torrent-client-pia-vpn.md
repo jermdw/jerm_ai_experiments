@@ -382,12 +382,13 @@ services:
       - WEBUI_PORT=8080
     volumes:
       - ./qbittorrent:/config
-      - /mnt/media/downloads:/data/downloads
+      - /mnt/media:/data          # the whole share; qBittorrent saves to /data/downloads
     restart: unless-stopped
 ```
 
 **Key details:**
 
+* **Mount the whole `/mnt/media`, not `/mnt/media/downloads`**: qBittorrent only uses `/data/downloads`, but mounting the share's top folder gives it the same `/data` view Sonarr and Radarr have (§10.2). It also keeps working if the media later moves to a NAS with its own ACLs: Docker checks a bind-mount source as root in the LXC, and the NAS may refuse that user inside the share (§12, **Move media to a NAS**, step 7a).
 * **Ports go on `gluetun`**: A container using another container's network namespace can't publish its own ports. Every port qBittorrent needs is published on Gluetun.
 * **`{{PORT}}` and `{{VPN_INTERFACE}}`**: Gluetun fills these in at runtime. The UP command sets the listening port and also binds qBittorrent to the VPN interface (`tun0`), a second layer of leak protection.
 * **The DOWN command** works around a qBittorrent bug: without it, port forwarding isn't re-established after a VPN reconnect.
@@ -452,7 +453,7 @@ docker logs -f gluetun
 > "Bypass authentication for clients on localhost" applies only to requests from inside the shared namespace. Requests from your LAN still need the password.
 
 > [!WARNING]
-> **Don't keep the linuxserver default of `/downloads`.** The compose file only mounts `/data/downloads`. Anything saved to `/downloads` stays inside the container: you can't see it on `/mnt/media`, Sonarr and Radarr can't import it, and it's lost when the container is recreated. Keep the incomplete folder under `/data/downloads` too. qBittorrent moves finished torrents out of it, and on the same mount that move is instant instead of a full copy.
+> **Don't keep the linuxserver default of `/downloads`.** The compose file only mounts `/data`. Anything saved to `/downloads` stays inside the container: you can't see it on `/mnt/media`, Sonarr and Radarr can't import it, and it's lost when the container is recreated. Keep the incomplete folder under `/data/downloads` too. qBittorrent moves finished torrents out of it, and on the same mount that move is instant instead of a full copy.
 
 To check that the save path really points at your storage:
 
@@ -589,10 +590,10 @@ docker compose up -d
 
 | Container | Path inside | Host path |
 | :--- | :--- | :--- |
-| qBittorrent | `/data/downloads` | `/mnt/media/downloads` |
+| qBittorrent | `/data` (saves to `/data/downloads`) | `/mnt/media` |
 | Sonarr / Radarr | `/data` (includes `/data/downloads`, `/data/tv`, `/data/movies`) | `/mnt/media` |
 
-`/data/downloads/tv/...` means the same thing in all three containers, so no remote path mapping is needed.
+All three containers mount the same share at `/data`, so `/data/downloads/tv/...` means the same thing everywhere, and no remote path mapping is needed.
 
 ### 10.3 Configure Sonarr
 
@@ -766,6 +767,7 @@ cd ~/torrent && docker compose up -d
 | After moving media to a NAS: `Permission denied` writing to `/data` | The NFS export maps writes to the wrong UID | On the host, `ls -ln /mnt/media` should show `101000`. Set the NAS's NFS rule to **no mapping** (or `all_squash` with `anonuid=101000`), then `chown -R 101000:101000 /mnt/media` (§12, **Move media to a NAS**). |
 | After moving media to a NAS: imports take long and use double the space | Imports are copies, not hardlinks: downloads and library are on different mounts | Keep `downloads/`, `movies/` and `tv/` under one NFS share mounted at `/mnt/media`. Check with `ls -li`: a hardlink shows the same inode for both paths. |
 | After a UGREEN NAS restart: qBittorrent exited (`mkdir /mnt/media/downloads: permission denied`), Sonarr/Radarr show **Connection refused** to qBittorrent and **Missing root folder** | UGOS converted the share to its own ACL, which only allows NAS users, and locked out UID `101000` | Add ACL entries for `user:101000` and `group:101000` with `ugacltool` on the NAS (§12, **Move media to a NAS**, step 7a). |
+| After a Proxmox reboot, only qBittorrent exits (`mkdir /mnt/media/downloads: permission denied`); Sonarr/Radarr start fine | qBittorrent's compose file mounts a subfolder, and Docker can't check it as LXC root on an ACL'd NAS share | Mount the whole share in qBittorrent: `/mnt/media:/data` (§7), then `docker compose up -d qbittorrent`. |
 | After a reboot, qBittorrent/Jellyfin show an empty library or can't write, but the NAS is fine | Proxmox started the containers before the NAS share was mounted | `mount /mnt/media`, then `pct reboot` the media containers (§12, **Move media to a NAS**, step 7). |
 | Sonarr/Radarr `Access denied` writing to `/data/tv` or `/data/movies` | Host folder ownership | On the Proxmox host, `chown -R 101000:101000` the library folders (§10.1). |
 | qBittorrent shows "firewalled" | No forwarded port | Check the Gluetun logs for port forwarding, and confirm `VPN_PORT_FORWARDING=on`. |
@@ -1138,6 +1140,7 @@ The `-fd-` flags make the entries apply to every file and folder below. The subf
 - **The entries survive a NAS reboot** (tested). Once a folder has an ACL, the boot scan leaves it alone.
 - **The UGOS UI can't show these entries**, because UID `101000` isn't a NAS user. Editing the shared folder's permissions in the UI may rebuild the list without them. If the "Missing root folder" errors come back after a NAS change, run the check above, then the two `addace` lines again.
 - Don't fix this by setting the NFS rule's squash to **Map all users to admin**. It works, but the containers then see every file as owned by `nobody`.
+- **qBittorrent fails to start after a Proxmox reboot** with the same `mkdir /mnt/media/downloads: permission denied`, even with these entries in place: its compose file mounts a *subfolder* (`/mnt/media/downloads`). Before starting a container, Docker checks the folder as root in the LXC (UID `100000` to the NAS), which the ACL doesn't allow. Checking the share's top folder doesn't need the ACL, so mount `/mnt/media:/data` instead, as in §7 (Sonarr and Radarr already do). Until a reboot clears the host's cache, the subfolder mount can still seem to work.
 - **Jellyfin is locked out too.** It runs as a different user (`100107` as the NAS sees it), and UGOS's NFS server only checks a process's **primary** group, so adding Jellyfin to a group doesn't help. Run the Jellyfin service with container GID `1000` as its primary group instead (it maps to `101000`). See [Home media server guide §3](home-media-server.md#let-jellyfin-past-the-nas-s-acl-ugreen-ugos).
 
 **8. Remove the old volume (after a week)**
