@@ -138,6 +138,30 @@ ls /mnt/media                # downloads  movies  tv
 > [!NOTE]
 > **Why the host mounts it, not Jellyfin:** unprivileged LXCs aren't allowed to mount NFS. The host mounts the share once and bind-mounts it into each container.
 
+### Let Jellyfin past the NAS's ACL (UGREEN/UGOS)
+
+Jellyfin runs as `jellyfin` (UID 107 inside the container), which reaches the NAS as UID `100107`. That works while the share uses plain Linux permissions. But UGOS can convert the share to its own ACL (see [Torrent guide §12, step 7a](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs)), which allows only NAS users and the media apps' ID `101000`. Jellyfin is then locked out. The library still shows titles from its database, but every movie fails with **Playback failed due to a fatal player error**.
+
+UGOS's NFS server **only checks a process's primary group** and ignores supplementary groups. So adding `jellyfin` to a group isn't enough: the Jellyfin service has to run with that group as its *primary* group. Container GID `1000` maps to host GID `101000`, which the ACL already allows:
+
+> 📍 **Run on:** Jellyfin LXC shell
+
+```bash
+groupadd -g 1000 media
+mkdir -p /etc/systemd/system/jellyfin.service.d
+cat > /etc/systemd/system/jellyfin.service.d/nas-media-group.conf <<'EOF'
+# UGOS NFS only honors the primary group; gid 1000 here = host gid 101000, which the NAS ACL allows.
+[Service]
+Group=media
+EOF
+systemctl daemon-reload && systemctl restart jellyfin
+grep -E '^(Gid|Groups)' /proc/$(systemctl show -p MainPID --value jellyfin)/status   # Gid 1000; Groups still list video/render
+```
+
+`Group=` changes only the service's primary group. The supplementary groups still come from the `jellyfin` account, so `video` and `render` (for the iGPU) stay. FFmpeg inherits the same identity because Jellyfin starts it. The mount is read-only (`ro=1`), so this grants read access only.
+
+If playback still fails for a minute right after the change, wait and retry. The host's NFS client caches recent "access denied" answers for a short time.
+
 ---
 
 ## 4. Create the Jellyfin LXC
@@ -439,6 +463,7 @@ A large library's artwork and the transcode cache can outgrow 16 GB. **Dashboard
 
 | Symptom | Likely cause | Fix |
 | :--- | :--- | :--- |
+| Every title fails with **Playback failed due to a fatal player error**; `FFmpeg exited with code 243`, and the `FFmpeg.Transcode-*.log` shows `Error opening input: Permission denied` | The NAS's ACL doesn't allow Jellyfin's user ID (common on UGOS after a NAS restart) | Run the Jellyfin service with GID 1000 as its primary group (§3, **Let Jellyfin past the NAS's ACL**). |
 | Playback fails as soon as it transcodes; log shows `Failed to initialise VAAPI` or `No VA display found` | Render node not passed through, or wrong GID | §5: `pct config` should show `dev0: /dev/dri/renderD128,gid=<render gid in CT>`, and `id jellyfin` should list `render` |
 | `vainfo` works as root but transcoding still fails | `jellyfin` user isn't in the `render` group | `usermod -aG render,video jellyfin && systemctl restart jellyfin` |
 | Session shows **Transcoding** but CPU is at 100% | Hardware decoding on, but the codec isn't supported by this CPU generation, so it falls back to software | Untick codecs your CPU can't do (§2 table) |
