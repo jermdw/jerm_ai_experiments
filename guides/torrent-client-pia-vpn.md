@@ -1138,6 +1138,7 @@ The `-fd-` flags make the entries apply to every file and folder below. The subf
 - **The entries survive a NAS reboot** (tested). Once a folder has an ACL, the boot scan leaves it alone.
 - **The UGOS UI can't show these entries**, because UID `101000` isn't a NAS user. Editing the shared folder's permissions in the UI may rebuild the list without them. If the "Missing root folder" errors come back after a NAS change, run the check above, then the two `addace` lines again.
 - Don't fix this by setting the NFS rule's squash to **Map all users to admin**. It works, but the containers then see every file as owned by `nobody`.
+- **Jellyfin is locked out too.** It runs as a different user (`100107` as the NAS sees it), and UGOS's NFS server only checks a process's **primary** group, so adding Jellyfin to a group doesn't help. Run the Jellyfin service with container GID `1000` as its primary group instead (it maps to `101000`). See [Home media server guide §3](home-media-server.md#let-jellyfin-past-the-nas-s-acl-ugreen-ugos).
 
 **8. Remove the old volume (after a week)**
 
