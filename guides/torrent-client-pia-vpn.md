@@ -627,6 +627,23 @@ Same steps as Sonarr, with two differences:
 
 Copy Radarr's **API Key** too.
 
+#### Quality profiles: keep full discs out
+
+Radarr's default **Any** profile allows every quality, including `BR-DISK` (a whole Blu-ray disc, 20–100 GB, as a `BDMV` folder that isn't a playable file) and `Remux` (40–85 GB), with no size limit. It's easy to end up using it by accident: the **Add Movie** dialog remembers the last profile you chose, so after one add with **Any**, a whole batch of later adds quietly uses it too. In one batch of ~60 movies, that queued about 3 TB of discs.
+
+Use two profiles and delete the rest:
+
+| Profile | Allowed qualities | Upgrade until | Size cap (Settings → Quality) |
+| :--- | :--- | :--- | :--- |
+| **HD-1080p** | WEB 1080p, Bluray-1080p | Bluray-1080p | 100 MB/min (~12 GB for a 2-hour movie) |
+| **Ultra-HD** | WEB 2160p, Bluray-2160p | Bluray-2160p | 200 MB/min (~24 GB) |
+
+- **Leave `BR-DISK` and both `Remux` qualities unticked.** Radarr recognizes disc releases by structure and naming far more reliably than any name filter, so not allowing the quality is what actually blocks them.
+- **Delete Any, SD, HD-720p and HD - 720p/1080p** (Settings → Profiles). First move any movies off them (Movies → Select → Quality Profile), and check **Collections** and **Import Lists**, because they each carry a profile too. With only two profiles left, the Add Movie dialog can't default to an unsafe one.
+- **Backup filter (optional):** add a custom format **Disc** with a *Release Title* condition `\b(BDMV|BDISO|BR-?DISK|BLU-?RAY[ ._-]?DISC|COMPLETE[ ._-]?(UHD[ ._-]?)?BLU-?RAY|BD(25|50|66|100)|ISO)\b`, and give it a score of `-10000` in both profiles.
+
+If discs were already grabbed, select them in **Activity → Queue**, then choose **Remove → Remove from download client** and **Blocklist release**. Radarr searches again for an allowed release.
+
 ### 10.5 Configure Prowlarr
 
 > 📍 **Run on:** Prowlarr web UI at `http://<server-ip>:9696`.
@@ -744,9 +761,11 @@ cd ~/torrent && docker compose up -d
 | Proxmox host `df -h /` at 100%; host or containers misbehaving | `/mnt/media` is a plain folder on the host's root disk, so downloads filled it | Give `/mnt/media` its own disk or volume and move the files there (§4.4). |
 | `no space left on device` from Docker, or apps crashing / databases corrupt | The LXC's root disk is full | Check with `df -h /` inside the LXC, then `pct resize 120 rootfs +16G` on the host (§12, **Check storage**). |
 | `lvs` shows a container's disk much fuller than `df` inside it | Deleted blocks haven't been returned to the thin pool | Run `pct fstrim <id>`, and schedule the weekly trim (§12). |
+| Radarr grabs 20–100 GB `BR-DISK` or `Remux` releases; movies import as folders of `BDMV`/`.m2ts` files | The movies use the **Any** profile, which allows discs and has no size cap | Move them to HD-1080p/Ultra-HD, delete the Any profile, and remove/blocklist the queued grabs (§10.4, **Quality profiles**). |
 | Downloads stall or Sonarr/Radarr stop grabbing; `df -h /mnt/media` near 100% | Media storage is full | Free up or add space on the host. Set **Minimum Free Space** in Sonarr/Radarr (§12). |
 | After moving media to a NAS: `Permission denied` writing to `/data` | The NFS export maps writes to the wrong UID | On the host, `ls -ln /mnt/media` should show `101000`. Set the NAS's NFS rule to **no mapping** (or `all_squash` with `anonuid=101000`), then `chown -R 101000:101000 /mnt/media` (§12, **Move media to a NAS**). |
 | After moving media to a NAS: imports take long and use double the space | Imports are copies, not hardlinks: downloads and library are on different mounts | Keep `downloads/`, `movies/` and `tv/` under one NFS share mounted at `/mnt/media`. Check with `ls -li`: a hardlink shows the same inode for both paths. |
+| After a UGREEN NAS restart: qBittorrent exited (`mkdir /mnt/media/downloads: permission denied`), Sonarr/Radarr show **Connection refused** to qBittorrent and **Missing root folder** | UGOS converted the share to its own ACL, which only allows NAS users, and locked out UID `101000` | Add ACL entries for `user:101000` and `group:101000` with `ugacltool` on the NAS (§12, **Move media to a NAS**, step 7a). |
 | After a reboot, qBittorrent/Jellyfin show an empty library or can't write, but the NAS is fine | Proxmox started the containers before the NAS share was mounted | `mount /mnt/media`, then `pct reboot` the media containers (§12, **Move media to a NAS**, step 7). |
 | Sonarr/Radarr `Access denied` writing to `/data/tv` or `/data/movies` | Host folder ownership | On the Proxmox host, `chown -R 101000:101000` the library folders (§10.1). |
 | qBittorrent shows "firewalled" | No forwarded port | Check the Gluetun logs for port forwarding, and confirm `VPN_PORT_FORWARDING=on`. |
@@ -1088,6 +1107,37 @@ mount /mnt/media && pct reboot 120 && pct reboot 100
 ```
 
 A container keeps the bind mount it started with, so it only sees the NAS after a restart.
+
+**7a. UGOS (UGREEN) NAS: give the apps' UID an ACL entry**
+
+UGOS Pro manages shared folders with its own ACL system (the volume is mounted with `ugacl`). On some boot after setup, its File Manager service (`filemgr_serv`) scans the share and converts every folder that has no ACL yet to the share's permission list from the UI. That list holds only NAS users and groups (by default the **admin** group). The containers reach the NAS as UID `101000`, which the list doesn't include, so they're locked out:
+
+- qBittorrent won't start. `docker ps -a` shows it exited, and `docker inspect` says `mkdir /mnt/media/downloads: permission denied`. Sonarr and Radarr then report **Unable to communicate with qBittorrent (Connection refused)**.
+- Sonarr and Radarr report **Missing root folder** for `/data/tv` and `/data/movies`.
+- The Proxmox host still reads and writes the share fine, because root isn't squashed. `ls -l` over NFS may even show `drwxrwxrwx`. Those mode bits are only a rough summary; the NAS enforces the ACL.
+
+Check access as the apps' UID from the Proxmox host:
+
+```bash
+setpriv --reuid=101000 --regid=101000 --clear-groups ls /mnt/media    # "Permission denied" = this problem
+```
+
+Fix it on the NAS. Turn on SSH in **Control Panel → Terminal**, then:
+
+> 📍 **Run on:** NAS shell (`ssh <nas-user>@<nas-ip>`)
+
+```bash
+ugacltool getace /volume1/media             # no root needed; shows e.g. [0] group:10:allow:...
+sudo ugacltool addace /volume1/media user:101000:allow:rwxpdDaARWc--:-fd-
+sudo ugacltool addace /volume1/media group:101000:allow:rwxpdDaARWc--:-fd-
+ugacltool getace /volume1/media             # now three entries
+```
+
+The `-fd-` flags make the entries apply to every file and folder below. The subfolders inherit from the top folder, so there's no need to run anything recursively. Then start qBittorrent again (`docker compose up -d qbittorrent`) and run **Test** on the download client in Sonarr and Radarr to clear their cached failure.
+
+- **The entries survive a NAS reboot** (tested). Once a folder has an ACL, the boot scan leaves it alone.
+- **The UGOS UI can't show these entries**, because UID `101000` isn't a NAS user. Editing the shared folder's permissions in the UI may rebuild the list without them. If the "Missing root folder" errors come back after a NAS change, run the check above, then the two `addace` lines again.
+- Don't fix this by setting the NFS rule's squash to **Map all users to admin**. It works, but the containers then see every file as owned by `nobody`.
 
 **8. Remove the old volume (after a week)**
 
