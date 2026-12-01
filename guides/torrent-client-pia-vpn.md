@@ -617,6 +617,24 @@ All three containers mount the same share at `/data`, so `/data/downloads/tv/...
 > [!NOTE]
 > The **Bypass authentication for clients on localhost** setting from §8 doesn't apply here. Sonarr and Radarr connect from other containers, so they always need the qBittorrent username and password.
 
+#### Quality profiles for TV
+
+Sonarr ships with the same six default profiles as Radarr, including **Any**. It has no `BR-DISK` quality, but **Any** allows `Bluray-1080p Remux` and `Bluray-2160p Remux` with no size limit, and a full series as remuxes runs to hundreds of GB. Like Radarr's **Add Movie**, the **Add Series** dialog remembers the last profile used. Set it up before you add your first show:
+
+| Profile | Allowed qualities | Upgrade until | Size cap (Settings → Quality) |
+| :--- | :--- | :--- | :--- |
+| **HD-1080p** | HDTV-1080p, WEB 1080p, Bluray-1080p | **WEB 1080p** | 65 MB/min (~1.4 GB per 22-min episode, ~2.9 GB per 45-min) |
+| **Ultra-HD** | HDTV-2160p, WEB 2160p, Bluray-2160p | **WEB 2160p** | 170 MB/min (~3.7 GB per 22-min episode, ~7.6 GB per 45-min) |
+
+- **Leave both `Remux` qualities unticked**, and turn on **Upgrades Allowed**.
+- **Upgrade until WEB, not Blu-ray.** Shows come out on streaming services first, and WEB-DL is the untouched stream. Blu-ray versions arrive months later and rarely look better, so a Blu-ray cutoff makes Sonarr re-download whole seasons for little gain. (For movies, §10.4 uses Blu-ray as the cutoff, because there the Blu-ray version is often clearly better.)
+- **HDTV is allowed for TV only.** For some network shows a broadcast recording is the first, or only, 1080p version. Sonarr upgrades to WEB automatically when one appears.
+- **Caps are per minute.** Sonarr multiplies by each episode's runtime, so one setting works for 22-minute sitcoms and hour-long dramas. Set the cap on every quality the profile allows, including both members of the WEB group (`WEBDL` and `WEBRip`).
+- **Delete Any, SD, HD-720p and HD - 720p/1080p** (Settings → Profiles). Move any series off them first, and check **Import Lists**.
+- **Backup filter (optional):** the same **Disc** custom format as in Radarr (§10.4), scored `-10000` in both profiles.
+
+When adding a show (**Series → Add New**), pick root folder `/data/tv`, profile **HD-1080p**, and what to monitor (**All Episodes**, **Future Episodes** or **Latest Season**), then tick **Start search for missing episodes**. Season packs (a whole season in one torrent) often arrive before single episodes and import all at once.
+
 ### 10.4 Configure Radarr
 
 > 📍 **Run on:** Radarr web UI at `http://<server-ip>:7878`.
