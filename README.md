@@ -67,6 +67,7 @@ Back up every LXC, the Home Assistant VM, and the Proxmox host's own config to t
 
 ### 🤖 [Always-On Claude Code Guide (Proxmox LXC + Remote Control Edition)](guides/claude-code-remote-lxc.md)
 Run Claude Code 24/7 in an unprivileged LXC and drive it from the Claude app or claude.ai/code while the MacBook is closed.
+- **One-command setup**: `scripts/claude-lxc-setup.sh` builds the container from the Proxmox host shell, and a helper finishes the sign-ins.
 - **Remote Control server mode**: Outbound HTTPS only, with no open ports, router changes or Tailscale routes.
 - **Container setup**: Debian 13 LXC sizing, AdGuard DNS, start order, and a non-root `claude` user with no `sudo`.
 - **Sign-in on a headless box**: claude.ai login over SSH, GitHub via `gh`, and the API-key and `setup-token` traps that block Remote Control.
@@ -99,5 +100,7 @@ An AWTRIX NG app that shows today's soccer scores from the leagues you follow, a
 │   ├── torrent-client-pia-vpn.md # qBittorrent + Gluetun + PIA VPN guide
 │   ├── proxmox-backup-recovery.md # vzdump / PBS backups and restores for Proxmox
 │   └── claude-code-remote-lxc.md  # Always-on Claude Code (Remote Control) in a Proxmox LXC
+├── scripts/
+│   └── claude-lxc-setup.sh     # Creates the always-on Claude Code LXC (run on the Proxmox host)
 └── prompts/                    # Experiment prompt archives
 ```
