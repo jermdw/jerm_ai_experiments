@@ -434,6 +434,8 @@ docker logs -f gluetun
      **Leave the category save paths empty.** Sonarr and Radarr create the `tv` and `movies` categories the first time they send a download (§10). A category with an empty save path saves to a subfolder of the default, so downloads go to `/data/downloads/tv` and `/data/downloads/movies` without any extra setup.
    * **Connection**:
      * Leave UPnP / NAT-PMP **off**. The port comes from PIA, not your router.
+   * **BitTorrent → Torrent Queueing**: the defaults (3 active downloads, 3 uploads, 5 torrents total) are made for a desktop. With Sonarr and Radarr sending dozens of grabs at once, set **Maximum active downloads** to **8**, set **uploads** and **torrents** to **`-1` (unlimited)**, and tick **Do not count slow torrents in these limits**. Otherwise dead torrents with no seeds hold the few download slots, and everything else sits in `queuedDL`. Leave uploads unlimited: a finished torrent waiting in `queuedUP` never seeds, so it never reaches the seeding limit below and never gets cleaned up. An idle seed costs almost nothing.
+   * **BitTorrent → Seeding Limits**: tick **When ratio reaches** `1.0` and **When total seeding time reaches** `20160` minutes (14 days), **then Stop torrent**. That's the usual courtesy on public trackers: give back what you took, but don't seed unpopular torrents forever. Seeding costs no disk space, because the library copy is a hardlink to the same data. Use **Stop**, not **Remove**: Sonarr and Radarr (with **Remove Completed** on in their download client settings, the default) remove a stopped torrent themselves after they've imported it. If qBittorrent removed it first, it could delete files that weren't imported yet. Private trackers set their own rules; put those on the indexer in Prowlarr (**Seed Ratio** / **Seed Time**).
    * **Advanced → Network interface**: Gluetun sets this to `tun0` automatically. Check that it isn't `Any interface`.
 4. Click **Save**, then recreate the stack so Gluetun's UP command runs again with the new settings:
    ```bash
@@ -635,6 +637,38 @@ Sonarr ships with the same six default profiles as Radarr, including **Any**. It
 
 When adding a show (**Series → Add New**), pick root folder `/data/tv`, profile **HD-1080p**, and what to monitor (**All Episodes**, **Future Episodes** or **Latest Season**), then tick **Start search for missing episodes**. Season packs (a whole season in one torrent) often arrive before single episodes and import all at once.
 
+#### Keep foreign-language dubs out (Sonarr and Radarr)
+
+Neither app has a language setting by default, so `Paw Patrol S03 TRUEFRENCH 1080p WEB-DL` counts as a perfectly good 1080p WEB-DL. In one batch, Sonarr queued 37 French season packs and episodes for a kids' show. Use two layers, in **both** apps:
+
+1. **Custom format "Not English or Original"** (Settings → Custom Formats). Add two **Language** conditions, both with **Negate** and **Required** ticked: one for `English`, one for `Original`. A release then matches only if it's neither English nor the title's original language. Score it `-10000` in every profile. Using "Original" keeps foreign films in their own language (a Thai release of *Ong-Bak* still passes). An untagged release of a title in your library counts as its original language, so it passes too.
+2. **Release profile "Block foreign-language dubs"** (Settings → Profiles → Release Profiles), with this under **Must Not Contain**:
+
+   ```text
+   /\b(TRUE)?FRENCH\b|\bVFF\b|\bVFQ\b|\bVOSTFR\b|\bVF2?\b|\bGERMAN\b|\bSPANISH\b|\bLATINO\b|\bCASTELLANO\b|\biTA\b|\bITALIAN\b/i
+   ```
+
+   Sonarr 4.0 still grabbed French episodes scored `-10000` with only the custom format in place (the cause wasn't found). A release profile rejects a release before any scoring, so it's the reliable layer. It matches on words, so a film with one of them in its title (for example *The Good German*) is blocked too. Grab that one manually from **Interactive Search**.
+
+Then remove any queued foreign-language releases (**Activity → Queue**, select them, **Remove → Remove from download client** and **Blocklist release**), and the app searches again.
+
+#### Anime: prefer English dubs
+
+For a show whose original language is Japanese, the "Original" exception above lets Japanese-audio releases through. Sonarr also labels **every untagged release** of such a show as `Japanese`, including English dubs from US stores, so a language rule can't tell dub from subtitles. Release names can: a US store as the source (`AMZN`, `GP` for Google Play, `DSNY`, `NF`) usually means the English dub, while `JPN`, `Raws`, a Japanese streaming site or a subtitle-only group means Japanese audio.
+
+1. Add two custom formats with a **Release Title** condition:
+
+   | Custom format | Release Title regex | Score in the anime profile |
+   | :--- | :--- | :--- |
+   | **Japanese audio (anime)** | `\b(JPN\|JAP\|JAPANESE\|RAWS?\|SUBBED\|ENG(LISH)?[ ._-]?SUBS?\|VOSTFR\|UNEXT\|U-NEXT\|ABEMA\|CRUNCHYROLL\|CR\|B-?GLOBAL\|BILIBILI\|HIDIVE\|ADN\|SUBSPLEASE\|HORRIBLESUBS\|SUBSPLUS\|ASW\|EMBER)\b` | `-10000` |
+   | **English dub (anime)** | `\b(DUB(BED)?\|ENG(LISH)?[ ._-]?DUB\|DUAL[ ._-]?AUDIO)\b` | `+100` |
+
+   (In the table the `|` signs are escaped as `\|`. Type plain `|` in Sonarr.)
+2. **Settings → Profiles → HD-1080p → Clone**, name it **HD-1080p (anime, English dub)**, and set the two scores above. Leave both at `0` in HD-1080p and Ultra-HD, so non-anime shows aren't affected.
+3. Move the anime series to the new profile (**Series → Select → Quality Profile**). Leave English-language parodies of anime (for example *Dragon Ball Z Abridged*) on HD-1080p.
+
+`Dual Audio` (English and Japanese tracks) gets a bonus, because it's the safest choice. The rule only sees release names, so a Japanese-audio release with no telltale words can still get through. If an episode turns up in Japanese, blocklist it from the episode's **Interactive Search**.
+
 ### 10.4 Configure Radarr
 
 > 📍 **Run on:** Radarr web UI at `http://<server-ip>:7878`.
@@ -785,6 +819,7 @@ cd ~/torrent && docker compose up -d
 | After moving media to a NAS: `Permission denied` writing to `/data` | The NFS export maps writes to the wrong UID | On the host, `ls -ln /mnt/media` should show `101000`. Set the NAS's NFS rule to **no mapping** (or `all_squash` with `anonuid=101000`), then `chown -R 101000:101000 /mnt/media` (§12, **Move media to a NAS**). |
 | After moving media to a NAS: imports take long and use double the space | Imports are copies, not hardlinks: downloads and library are on different mounts | Keep `downloads/`, `movies/` and `tv/` under one NFS share mounted at `/mnt/media`. Check with `ls -li`: a hardlink shows the same inode for both paths. |
 | After a UGREEN NAS restart: qBittorrent exited (`mkdir /mnt/media/downloads: permission denied`), Sonarr/Radarr show **Connection refused** to qBittorrent and **Missing root folder** | UGOS converted the share to its own ACL, which only allows NAS users, and locked out UID `101000` | Add ACL entries for `user:101000` and `group:101000` with `ugacltool` on the NAS (§12, **Move media to a NAS**, step 7a). |
+| After a NAS outage or power cycle, some torrents stay in `error` with `file_open (...) error: Permission denied`, but the files read and write fine as the app user | qBittorrent still holds file handles from before the outage, and they no longer work. Stop/recheck/start doesn't clear them | `docker compose restart qbittorrent`, then start any torrents left stopped. |
 | After a Proxmox reboot, only qBittorrent exits (`mkdir /mnt/media/downloads: permission denied`); Sonarr/Radarr start fine | qBittorrent's compose file mounts a subfolder, and Docker can't check it as LXC root on an ACL'd NAS share | Mount the whole share in qBittorrent: `/mnt/media:/data` (§7), then `docker compose up -d qbittorrent`. |
 | After a reboot, qBittorrent/Jellyfin show an empty library or can't write, but the NAS is fine | Proxmox started the containers before the NAS share was mounted | `mount /mnt/media`, then `pct reboot` the media containers (§12, **Move media to a NAS**, step 7). |
 | Sonarr/Radarr `Access denied` writing to `/data/tv` or `/data/movies` | Host folder ownership | On the Proxmox host, `chown -R 101000:101000` the library folders (§10.1). |
