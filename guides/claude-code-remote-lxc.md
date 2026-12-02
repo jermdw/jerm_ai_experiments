@@ -65,6 +65,32 @@ flowchart LR
 
 ---
 
+## Quick Setup with the Script
+
+[`scripts/claude-lxc-setup.sh`](https://github.com/jermdw/jerm_ai_experiments/blob/main/scripts/claude-lxc-setup.sh) does sections 2, 3, 5 and 7 for you: it creates the container, installs the packages and Claude Code as the `claude` user, writes the permissions file, the restart loop and the systemd unit, and adds the weekly restart. Read it before running it.
+
+> 📍 **Run on:** Proxmox host shell
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/jermdw/jerm_ai_experiments/main/scripts/claude-lxc-setup.sh)"
+```
+
+It shows the settings and asks before creating anything. It stops if CT `130` already exists or `.163` answers ping. Change any setting with a variable in front, for example `CTID=131 CT_IP=192.168.87.170 MEMORY=8192 bash -c "$(curl …)"`. The variables are listed at the top of the script.
+
+The sign-ins can't be scripted, so finish with the helper it leaves in the container (the script prints these steps too):
+
+```bash
+pct enter 130
+su - claude
+~/bin/finish-setup.sh      # Claude sign-in, git name, GitHub sign-in, then the first Remote Control run
+# once the Claude app shows the server: Ctrl-C, exit, exit
+pct exec 130 -- systemctl enable --now claude-rc
+```
+
+Then skip to [§8](#_8-using-it-day-to-day). The sections below explain each piece and are what to follow if you'd rather do it by hand.
+
+---
+
 ## 1. Before You Start
 
 - **Plan.** Remote Control needs a Claude **Pro, Max, Team or Enterprise** subscription and a claude.ai sign-in. API keys (`ANTHROPIC_API_KEY`), Console billing and the one-year `claude setup-token` token can't open Remote Control sessions.
