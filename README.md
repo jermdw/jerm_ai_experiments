@@ -65,6 +65,15 @@ Back up every LXC, the Home Assistant VM, and the Proxmox host's own config to t
 - **Proxmox Backup Server**: Where to run it, a least-privilege user, encryption keys, and verify jobs.
 - **Off-site copy**: 3-2-1 options for the backup share.
 
+### 🤖 [Always-On Claude Code Guide (Proxmox LXC + Remote Control Edition)](guides/claude-code-remote-lxc.md)
+Run Claude Code 24/7 in an unprivileged LXC and drive it from the Claude app or claude.ai/code while the MacBook is closed.
+- **Remote Control server mode**: Outbound HTTPS only, with no open ports, router changes or Tailscale routes.
+- **Container setup**: Debian 13 LXC sizing, AdGuard DNS, start order, and a non-root `claude` user with no `sudo`.
+- **Sign-in on a headless box**: claude.ai login over SSH, GitHub via `gh`, and the API-key and `setup-token` traps that block Remote Control.
+- **Permissions**: An `acceptEdits` default with allow and deny rules suited to approving from a phone.
+- **Always running**: A systemd unit that starts a tmux session with a restart loop, so the server survives reboots and network drops.
+- **Troubleshooting & maintenance**: Workspace trust, expired sign-ins, memory, logs, and weekly restarts for updates.
+
 ---
 
 ## 🧪 Projects
@@ -88,6 +97,7 @@ An AWTRIX NG app that shows today's soccer scores from the leagues you follow, a
 │   ├── home-network-local-dns.md # Local DNS + reverse proxy + wildcard TLS guide
 │   ├── home-assistant-zigbee.md  # Zigbee coordinator (SONOFF Dongle Max) + ZHA guide
 │   ├── torrent-client-pia-vpn.md # qBittorrent + Gluetun + PIA VPN guide
-│   └── proxmox-backup-recovery.md # vzdump / PBS backups and restores for Proxmox
+│   ├── proxmox-backup-recovery.md # vzdump / PBS backups and restores for Proxmox
+│   └── claude-code-remote-lxc.md  # Always-on Claude Code (Remote Control) in a Proxmox LXC
 └── prompts/                    # Experiment prompt archives
 ```

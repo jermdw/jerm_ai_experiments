@@ -46,6 +46,7 @@ This guide uses the real addresses on my network: a Google Wifi router (`192.168
 | Jellyfin (LXC) | `192.168.87.161` | `jellyfin.lab.seavy.dev` | `http://…:8096` |
 | Docker LXC (qBittorrent, Sonarr, Radarr, Jellyseerr) | `192.168.87.206` | `requests.lab.seavy.dev` (Jellyseerr) | Jellyseerr `http://…:5055` |
 | go2rtc (LXC) | `192.168.87.162` | — | |
+| Claude Code (LXC) | `192.168.87.163` | — | Claude app / claude.ai/code via Remote Control ([guide](claude-code-remote-lxc.md)) |
 | Tailscale subnet router (LXC) | `192.168.87.164` | — | Tailscale admin console ([Section 15](#_15-remote-access-tailscale-subnet-router)) |
 | UGREEN NAS (DXP4800 GT) | `192.168.87.165` | `nas.lab.seavy.dev` | `http://…:9999` (UGOS Pro; NFS share for `/mnt/media`, [torrent guide](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs)) |
 | TC002 Now Playing (LXC) | `192.168.87.146` | — | |
