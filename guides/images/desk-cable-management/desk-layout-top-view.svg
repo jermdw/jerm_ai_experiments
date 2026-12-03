@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 440" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <rect x="1" y="1" width="798" height="438" rx="12" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="30" y="40" font-size="20" font-weight="700" fill="#0F172A">Layout: separate power and data paths</text>
+  <text x="30" y="62" font-size="13" fill="#64748B">Top view, with the cables under the desk drawn through the desktop</text>
+
+  <!-- Desk -->
+  <text x="400" y="92" font-size="12" font-weight="600" fill="#64748B" text-anchor="middle">BACK EDGE (WALL SIDE)</text>
+  <rect x="80" y="100" width="640" height="250" rx="6" fill="#EADFCF" stroke="#A78B6A" stroke-width="2"/>
+  <text x="400" y="372" font-size="12" font-weight="600" fill="#64748B" text-anchor="middle">FRONT EDGE (YOU SIT HERE)</text>
+
+  <!-- Monitors and keyboard -->
+  <rect x="230" y="200" width="150" height="14" rx="3" fill="#334155"/>
+  <rect x="420" y="200" width="150" height="14" rx="3" fill="#334155"/>
+  <text x="305" y="234" font-size="12" fill="#475569" text-anchor="middle">Monitor L</text>
+  <text x="495" y="234" font-size="12" fill="#475569" text-anchor="middle">Monitor R</text>
+  <rect x="320" y="290" width="160" height="34" rx="5" fill="#CBD5E1" stroke="#94A3B8"/>
+  <text x="400" y="312" font-size="12" fill="#475569" text-anchor="middle">Keyboard</text>
+
+  <!-- Power path along back edge -->
+  <path d="M112 122 H690" stroke="#E8833A" stroke-width="7" stroke-linecap="round" fill="none"/>
+  <rect x="590" y="110" width="90" height="26" rx="5" fill="#1E293B"/>
+  <text x="635" y="128" font-size="12" font-weight="700" fill="#FFFFFF" text-anchor="middle">UPS</text>
+  <!-- Data path further forward -->
+  <path d="M112 170 H690" stroke="#3B82C4" stroke-width="7" stroke-linecap="round" fill="none"/>
+
+  <!-- Spacing dimension -->
+  <g stroke="#475569" stroke-width="1.5">
+    <path d="M160 128 V164"/><path d="M154 128 H166 M154 164 H166"/>
+  </g>
+  <text x="172" y="151" font-size="12" font-weight="600" fill="#475569">3–4 in apart</text>
+
+  <!-- Drops to monitors: power crosses data at 90 degrees -->
+  <path d="M290 122 V200" stroke="#E8833A" stroke-width="4" fill="none"/>
+  <path d="M320 170 V200" stroke="#3B82C4" stroke-width="4" fill="none"/>
+  <path d="M480 122 V200" stroke="#E8833A" stroke-width="4" fill="none"/>
+  <path d="M510 170 V200" stroke="#3B82C4" stroke-width="4" fill="none"/>
+  <circle cx="290" cy="170" r="14" fill="none" stroke="#0F172A" stroke-width="2" stroke-dasharray="4 3"/>
+  <circle cx="480" cy="170" r="14" fill="none" stroke="#0F172A" stroke-width="2" stroke-dasharray="4 3"/>
+  <path d="M276 160 L236 270" stroke="#0F172A" stroke-width="1.2"/>
+  <rect x="120" y="262" width="150" height="40" rx="6" fill="#FFFFFF" stroke="#0F172A"/>
+  <text x="195" y="280" font-size="12" font-weight="700" fill="#0F172A" text-anchor="middle">Cross at 90°</text>
+  <text x="195" y="295" font-size="11" fill="#475569" text-anchor="middle">never run alongside</text>
+
+  <!-- Spine at back-left leg -->
+  <circle cx="112" cy="146" r="22" fill="#0F172A" fill-opacity="0.12" stroke="#0F172A" stroke-width="2"/>
+  <circle cx="112" cy="146" r="7" fill="#0F172A"/>
+  <path d="M112 168 V186" stroke="#0F172A" stroke-width="1.2"/>
+  <text x="96" y="204" font-size="12" font-weight="700" fill="#0F172A">Spine</text>
+  <text x="96" y="220" font-size="11" fill="#475569">one bundle</text>
+  <text x="96" y="234" font-size="11" fill="#475569">down the leg</text>
+
+  <!-- Legend -->
+  <g font-size="13" fill="#0F172A">
+    <path d="M90 405 H130" stroke="#E8833A" stroke-width="7" stroke-linecap="round"/>
+    <text x="140" y="410">Power (back edge)</text>
+    <path d="M300 405 H340" stroke="#3B82C4" stroke-width="7" stroke-linecap="round"/>
+    <text x="350" y="410">Data: Ethernet, USB, display (forward)</text>
+  </g>
+</svg>
