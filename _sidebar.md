@@ -7,6 +7,7 @@
   * [Torrent Client + PIA VPN](guides/torrent-client-pia-vpn.md)
   * [Proxmox Backup & Recovery](guides/proxmox-backup-recovery.md)
   * [Always-On Claude Code (Proxmox LXC)](guides/claude-code-remote-lxc.md)
+  * [Desk Cable Management](guides/desk-cable-management.md)
 
 * **Projects**
   * [Matchday: TC002 Score Ticker](https://github.com/jermdw/matchday)

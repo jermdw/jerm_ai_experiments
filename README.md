@@ -75,6 +75,14 @@ Run Claude Code 24/7 in an unprivileged LXC and drive it from the Claude app or 
 - **Always running**: A systemd unit that starts a tmux session with a restart loop, so the server survives reboots and network drops.
 - **Troubleshooting & maintenance**: Workspace trust, expired sign-ins, memory, logs, and weekly restarts for updates.
 
+### 🔌 [Desk Cable Management Guide (Under-Desk UPS Edition)](guides/desk-cable-management.md)
+A clean, traceable desk setup built around an under-desk GoldenMate UPS that keeps the internet up during outages.
+- **Layout**: Separate power and data paths, right-angle crossings, and a single cable "spine" to the floor.
+- **UPS outlets**: Battery vs surge-only outlets, what belongs on each, and loads to keep off the UPS.
+- **Routing**: Cable trays, mounted power bricks, fiber bend radius, and service loops for standing desks.
+- **Labels**: Placement, flag vs wrap labels, naming by device, and a UPS outlet map.
+- **Checklist**: Order of work and a final check, including an unplug test of the UPS.
+
 ---
 
 ## 🧪 Projects
