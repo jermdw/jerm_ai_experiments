@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 380" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#475569"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="798" height="378" rx="12" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="30" y="40" font-size="20" font-weight="700" fill="#0F172A">Power: what goes on the UPS battery</text>
+
+  <!-- Wall outlet -->
+  <rect x="30" y="170" width="110" height="60" rx="8" fill="#FFFFFF" stroke="#94A3B8" stroke-width="2"/>
+  <text x="85" y="198" font-size="14" font-weight="600" fill="#0F172A" text-anchor="middle">Wall outlet</text>
+  <text x="85" y="216" font-size="12" fill="#64748B" text-anchor="middle">one cord</text>
+  <path d="M140 200 H186" stroke="#E8833A" stroke-width="4" fill="none" marker-end="url(#arrow)"/>
+
+  <!-- UPS -->
+  <rect x="190" y="80" width="170" height="250" rx="10" fill="#1E293B"/>
+  <text x="275" y="108" font-size="15" font-weight="700" fill="#FFFFFF" text-anchor="middle">GoldenMate UPS</text>
+  <text x="275" y="126" font-size="11" fill="#CBD5E1" text-anchor="middle">mounted under desk</text>
+  <rect x="205" y="140" width="140" height="100" rx="6" fill="#E7F6EC" stroke="#2E9E5B" stroke-width="2"/>
+  <text x="275" y="160" font-size="12" font-weight="700" fill="#1F7A45" text-anchor="middle">BATTERY + SURGE</text>
+  <g fill="#FFFFFF" stroke="#2E9E5B" stroke-width="1.5">
+    <rect x="218" y="175" width="28" height="44" rx="5"/><rect x="261" y="175" width="28" height="44" rx="5"/><rect x="304" y="175" width="28" height="44" rx="5"/>
+  </g>
+  <g stroke="#1E293B" stroke-width="2.5" stroke-linecap="round">
+    <path d="M227 187 v8 M237 187 v8 M270 187 v8 M280 187 v8 M313 187 v8 M323 187 v8"/>
+  </g>
+  <g fill="#1E293B"><circle cx="232" cy="208" r="2.5"/><circle cx="275" cy="208" r="2.5"/><circle cx="318" cy="208" r="2.5"/></g>
+  <rect x="205" y="252" width="140" height="64" rx="6" fill="#EEF2F6" stroke="#94A3B8" stroke-width="2"/>
+  <text x="275" y="272" font-size="12" font-weight="700" fill="#475569" text-anchor="middle">SURGE ONLY</text>
+  <rect x="261" y="280" width="28" height="30" rx="5" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.5"/>
+  <path d="M270 287 v7 M280 287 v7" stroke="#1E293B" stroke-width="2.5" stroke-linecap="round"/>
+
+  <!-- Battery-backed devices -->
+  <rect x="420" y="66" width="340" height="190" rx="10" fill="#2E9E5B" fill-opacity="0.08" stroke="#2E9E5B" stroke-dasharray="6 5"/>
+  <text x="590" y="88" font-size="12" font-weight="700" fill="#1F7A45" text-anchor="middle">STAYS ON DURING AN OUTAGE (~15–30 W total)</text>
+  <g font-size="14" font-weight="600" fill="#0F172A">
+    <rect x="440" y="102" width="200" height="40" rx="7" fill="#FFFFFF" stroke="#2E9E5B" stroke-width="2"/>
+    <text x="456" y="127">Fiber ONT / AT&amp;T gateway</text>
+    <rect x="440" y="152" width="200" height="40" rx="7" fill="#FFFFFF" stroke="#2E9E5B" stroke-width="2"/>
+    <text x="456" y="177">Google Wifi (primary)</text>
+    <rect x="440" y="202" width="200" height="40" rx="7" fill="#FFFFFF" stroke="#2E9E5B" stroke-width="2"/>
+    <text x="456" y="227">Network switch</text>
+  </g>
+  <text x="652" y="170" font-size="12" fill="#1F7A45">Low draw</text>
+  <text x="652" y="186" font-size="12" fill="#1F7A45">= long runtime</text>
+  <g stroke="#E8833A" stroke-width="3" fill="none">
+    <path d="M345 190 H395 V122 H436" marker-end="url(#arrow)"/>
+    <path d="M395 172 H436" marker-end="url(#arrow)"/>
+    <path d="M395 190 V222 H436" marker-end="url(#arrow)"/>
+  </g>
+
+  <!-- Surge-only branch -->
+  <rect x="440" y="276" width="150" height="40" rx="7" fill="#FFFFFF" stroke="#94A3B8" stroke-width="2"/>
+  <text x="515" y="301" font-size="14" font-weight="600" fill="#0F172A" text-anchor="middle">Desk power strip</text>
+  <path d="M345 296 H436" stroke="#E8833A" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <rect x="620" y="270" width="150" height="52" rx="7" fill="#FFFFFF" stroke="#94A3B8" stroke-width="2"/>
+  <text x="695" y="291" font-size="13" font-weight="600" fill="#0F172A" text-anchor="middle">Monitors, lamp,</text>
+  <text x="695" y="309" font-size="13" font-weight="600" fill="#0F172A" text-anchor="middle">speakers, chargers</text>
+  <path d="M590 296 H616" stroke="#E8833A" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+  <text x="695" y="340" font-size="12" fill="#64748B" text-anchor="middle">turn off in an outage</text>
+
+  <text x="30" y="362" font-size="12.5" fill="#B91C1C" font-weight="600">Never plug a power strip into a battery outlet. Put the desk strip on the wall or a surge-only outlet (check the manual).</text>
+</svg>

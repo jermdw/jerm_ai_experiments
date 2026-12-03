@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 330" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <rect x="1" y="1" width="798" height="328" rx="12" fill="#F8FAFC" stroke="#CBD5E1"/>
+  <text x="30" y="40" font-size="20" font-weight="700" fill="#0F172A">Fiber: gentle curves, no pressure</text>
+
+  <!-- Panel 1: good -->
+  <rect x="30" y="62" width="235" height="240" rx="10" fill="#FFFFFF" stroke="#2E9E5B" stroke-width="2"/>
+  <circle cx="60" cy="90" r="14" fill="#2E9E5B"/>
+  <path d="M53 90 l5 5 l9 -10" stroke="#FFFFFF" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <text x="84" y="95" font-size="14" font-weight="700" fill="#1F7A45">Gentle curve</text>
+  <!-- soda can outline -->
+  <circle cx="150" cy="200" r="42" fill="#E2E8F0" stroke="#94A3B8" stroke-width="2" stroke-dasharray="5 4"/>
+  <text x="150" y="204" font-size="11" fill="#475569" text-anchor="middle">soda can</text>
+  <path d="M60 158 H150 A42 42 0 0 1 192 200 V280" stroke="#8B5CF6" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <path d="M150 200 L180 170" stroke="#475569" stroke-width="1.2" stroke-dasharray="3 2"/>
+  <text x="147" y="290" font-size="12" fill="#1F7A45" text-anchor="middle" font-weight="600">≥ 30 mm radius</text>
+
+  <!-- Panel 2: kink -->
+  <rect x="283" y="62" width="235" height="240" rx="10" fill="#FFFFFF" stroke="#D64545" stroke-width="2"/>
+  <circle cx="313" cy="90" r="14" fill="#D64545"/>
+  <path d="M307 84 l12 12 M319 84 l-12 12" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+  <text x="337" y="95" font-size="14" font-weight="700" fill="#B91C1C">Sharp bend / kink</text>
+  <path d="M313 160 H430 L445 175 V280" stroke="#8B5CF6" stroke-width="5" fill="none" stroke-linejoin="miter"/>
+  <circle cx="437" cy="167" r="16" fill="none" stroke="#D64545" stroke-width="2.5"/>
+  <text x="400" y="232" font-size="12" fill="#B91C1C" text-anchor="end">can crack the glass</text>
+  <text x="400" y="248" font-size="12" fill="#B91C1C" text-anchor="end">with no visible damage</text>
+
+  <!-- Panel 3: cinched tie -->
+  <rect x="536" y="62" width="235" height="240" rx="10" fill="#FFFFFF" stroke="#D64545" stroke-width="2"/>
+  <circle cx="566" cy="90" r="14" fill="#D64545"/>
+  <path d="M560 84 l12 12 M572 84 l-12 12" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+  <text x="590" y="95" font-size="14" font-weight="700" fill="#B91C1C">Cinched tight</text>
+  <path d="M560 190 H750" stroke="#3B82C4" stroke-width="7" fill="none"/>
+  <path d="M560 206 H636 Q653 206 653 197 Q653 206 670 206 H750" stroke="#8B5CF6" stroke-width="5" fill="none"/>
+  <rect x="646" y="176" width="14" height="40" rx="2" fill="#1E293B"/>
+  <path d="M660 182 l18 -18" stroke="#1E293B" stroke-width="4" stroke-linecap="round"/>
+  <text x="653" y="246" font-size="12" fill="#B91C1C" text-anchor="middle">a zip tie squeezes the fiber</text>
+  <text x="653" y="262" font-size="12" fill="#B91C1C" text-anchor="middle">and bends it at the tie</text>
+</svg>

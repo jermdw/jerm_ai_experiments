@@ -21,14 +21,7 @@ Aim for these four outcomes:
 
 Pick a side and keep it the same everywhere:
 
-```mermaid
-flowchart LR
-    Wall["Wall outlet"] --> UPS["GoldenMate UPS<br/>(under desk)"]
-    UPS -->|battery + surge| Net["ONT / AT&T gateway<br/>Google Wifi<br/>network switch"]
-    UPS -->|surge only| Strip["Desk power strip<br/>(non-critical)"]
-    Strip --> Desk["Monitors, lamp,<br/>chargers, speakers"]
-    Net -.->|Ethernet| Desk
-```
+![Top view of a desk: power runs along the back edge, data runs a few inches forward, they cross at right angles, and both meet at a spine on the back-left leg](images/desk-cable-management/desk-layout-top-view.svg)
 
 - **Power runs along the back edge** of the desk (the UPS plus any power strip).
 - **Data runs along a separate path** (Ethernet, USB, display cables) a few inches forward, or on the opposite side of the tray.
@@ -45,6 +38,8 @@ Choose one point where everything goes down from the desk to the floor or wall, 
 ### Know which outlets do what
 
 Most UPS units, including GoldenMate's, have two kinds of outlets. Check the labels on yours:
+
+![Wall outlet to UPS. Battery + surge outlets feed the fiber ONT / AT&T gateway, Google Wifi and network switch, which stay on in an outage. A surge-only outlet feeds the desk power strip, which powers monitors and chargers that turn off in an outage](images/desk-cable-management/power-topology.svg)
 
 | Outlet type | What it does | Plug in |
 |---|---|---|
@@ -77,6 +72,8 @@ Power bricks (wall warts and the boxes partway along a laptop cable) cause most 
 
 An **under-desk cable tray** (a metal mesh basket or a solid tray screwed to the underside) is the most useful upgrade here. It gives the UPS, power strip, bricks, and extra cable length somewhere to go. Mount it near the back edge, behind your knees.
 
+![Side view under the desk: UPS mounted with vents clear, power bricks stuck to the underside, a cable tray at the back edge holding the power strip and a service loop, and a spine running down the back leg to the wall outlet with a slack loop near the floor](images/desk-cable-management/under-desk-side-view.svg)
+
 Other useful pieces:
 
 | Tool | Use it for |
@@ -91,6 +88,8 @@ Use screws instead of adhesive anywhere a cable will be pulled on: adhesive pads
 ### Fiber needs care
 
 The fiber patch cable from the wall to the ONT or AT&T gateway is the most fragile cable on the desk:
+
+![Three fiber examples: a gentle curve around a soda can (at least 30 mm radius) is good; a sharp kink and a fiber cinched tight under a zip tie are both bad](images/desk-cable-management/fiber-bends.svg)
 
 - **Don't bend it tightly.** Keep any curve at least about the size of a soda can (roughly 30 mm radius or more). A sharp bend or kink can weaken the signal or break the glass, and you won't see it from the outside.
 - **Don't cinch it** with zip ties or tight Velcro. Hold it loosely, or let it run on its own.
@@ -110,6 +109,8 @@ At each device, leave a little extra length, around **6–12 inches** (a "servic
 
 ## 4. Fasten Without Making It Permanent
 
+![A Velcro strap holding a bundle without crushing it, compared with a tight zip tie pinching the cables; below, two bundles grouped by destination (monitor arm, network gear) with a strap every 6 to 12 inches](images/desk-cable-management/fastening.svg)
+
 - **Use Velcro ties, not zip ties.** They can be reused, they don't crush cables, and adding a cable later means opening one strap instead of cutting several.
 - **Bundle by destination, not by type.** Everything going to the monitor arm is one bundle, and everything going to the network gear is another. That way you can remove a device and its cables as one group.
 - **Tie every 6–12 inches** along a run. Fewer ties leave sags, and more just slow you down later.
@@ -120,6 +121,8 @@ At each device, leave a little extra length, around **6–12 inches** (a "servic
 ## 5. Getting the Most from Your Labels
 
 You've printed the labels. Here's how to place them so they're useful:
+
+![A cable with the same flag label MON-L at both ends, 1 to 2 inches from each plug; how a flag label folds; a wrap label on a thick power cord; and labels above each UPS outlet with green marks on the battery-backed ones](images/desk-cable-management/label-placement.svg)
 
 - **Label both ends.** A label at the device end only helps you on one side. Under the desk, you need to know which plug in the UPS is which.
 - **Place labels about 1–2 inches from the connector.** That's close enough to see what it is, but far enough that it doesn't block the port or wear out when you plug and unplug.
