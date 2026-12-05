@@ -6,6 +6,7 @@
   * [Home Assistant Zigbee](guides/home-assistant-zigbee.md)
   * [Torrent Client + PIA VPN](guides/torrent-client-pia-vpn.md)
   * [Proxmox Backup & Recovery](guides/proxmox-backup-recovery.md)
+  * [Homelab Monitoring & Self-Healing](guides/homelab-monitoring.md)
   * [Always-On Claude Code (Proxmox LXC)](guides/claude-code-remote-lxc.md)
   * [Desk Cable Management](guides/desk-cable-management.md)
 
