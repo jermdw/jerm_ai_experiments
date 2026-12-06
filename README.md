@@ -65,6 +65,13 @@ Back up every LXC, the Home Assistant VM, and the Proxmox host's own config to t
 - **Proxmox Backup Server**: Where to run it, a least-privilege user, encryption keys, and verify jobs.
 - **Off-site copy**: 3-2-1 options for the backup share.
 
+### 🩺 [Homelab Monitoring & Self-Healing Guide (Gatus + autoheal + ntfy)](guides/homelab-monitoring.md)
+Get phone alerts before you notice a problem, and let the VPN fix itself.
+- **Self-healing**: qBittorrent health check plus autoheal (behind a restart-only socket proxy) restarts gluetun and qBittorrent when the tunnel dies, tested end to end.
+- **Monitoring**: A Gatus LXC checks Jellyfin, Seerr, the *arr apps, the NAS, NPM, AdGuard, Home Assistant and Tailscale, with a status page at `status.lab.seavy.dev`.
+- **NAS heartbeat**: The Proxmox host opens real media files as the apps' user IDs every 5 minutes, catching UGOS ACL refusals that a ping can't.
+- **Alerts**: ntfy push notifications from Gatus, autoheal, Sonarr/Radarr Connect and Proxmox's notification system.
+
 ### 🤖 [Always-On Claude Code Guide (Proxmox LXC + Remote Control Edition)](guides/claude-code-remote-lxc.md)
 Run Claude Code 24/7 in an unprivileged LXC and drive it from the Claude app or claude.ai/code while the MacBook is closed.
 - **One-command setup**: `scripts/claude-lxc-setup.sh` builds the container from the Proxmox host shell, and a helper finishes the sign-ins.
@@ -107,6 +114,7 @@ An AWTRIX NG app that shows today's soccer scores from the leagues you follow, a
 │   ├── home-assistant-zigbee.md  # Zigbee coordinator (SONOFF Dongle Max) + ZHA guide
 │   ├── torrent-client-pia-vpn.md # qBittorrent + Gluetun + PIA VPN guide
 │   ├── proxmox-backup-recovery.md # vzdump / PBS backups and restores for Proxmox
+│   ├── homelab-monitoring.md      # Gatus + autoheal + ntfy monitoring and self-healing
 │   └── claude-code-remote-lxc.md  # Always-on Claude Code (Remote Control) in a Proxmox LXC
 ├── scripts/
 │   └── claude-lxc-setup.sh     # Creates the always-on Claude Code LXC (run on the Proxmox host)

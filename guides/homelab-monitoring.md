@@ -1,0 +1,488 @@
+# Homelab Monitoring & Self-Healing (Gatus + autoheal + ntfy)
+
+Know about failures before you notice them, and let the routine ones fix themselves. This guide adds three things to the stack from the [Home Media Server](home-media-server.md), [Torrent Client + PIA VPN](torrent-client-pia-vpn.md) and [Local DNS](home-network-local-dns.md) guides:
+
+1. **Self-healing:** Docker restarts the VPN container and qBittorrent when their health checks fail.
+2. **Monitoring:** a small Gatus LXC checks every service each minute and shows a status page.
+3. **Alerts:** your phone gets a push notification through ntfy, from Gatus, autoheal, Sonarr/Radarr and Proxmox.
+
+**Why this exists:** the PIA tunnel once failed a TLS handshake, OpenVPN exited, and gluetun stayed *unhealthy* for over 24 hours. Docker shows "unhealthy" but never acts on it, and nothing was watching, so downloads silently stopped.
+
+---
+
+## Architecture Overview
+
+```mermaid
+flowchart LR
+    subgraph Docker["Docker LXC (CT 101)"]
+        Proxy["socket-proxy<br>(list + restart only)"]
+        Heal["autoheal"]
+        Gluetun["gluetun<br>healthcheck"]
+        QBT["qBittorrent<br>healthcheck"]
+        Arr["Sonarr / Radarr<br>Connect: ntfy"]
+    end
+
+    subgraph Mon["Monitor LXC (CT 106)"]
+        Gatus["Gatus<br>status.lab.seavy.dev"]
+    end
+
+    PVE["Proxmox host<br>media-heartbeat cron<br>+ notifications"]
+    Services["Jellyfin, Seerr, NAS,<br>NPM, AdGuard, HA, Tailscale"]
+    Ntfy["ntfy.sh<br>(private topic)"]
+    Phone["ntfy app<br>on your phone"]
+
+    Heal --> Proxy -->|"restart unhealthy"| Gluetun & QBT
+    Gatus -->|"checks every 1–5 min"| Services & QBT & Arr
+    PVE -->|"heartbeat every 5 min"| Gatus
+    Gatus & Heal & Arr & PVE --> Ntfy --> Phone
+```
+
+| What | Where | Address |
+|---|---|---|
+| Gatus status page | CT 106 `monitor` | `https://status.lab.seavy.dev` (`192.168.87.159:8080`) |
+| autoheal + socket-proxy | CT 101 Docker compose | none (no ports) |
+| NAS file-access heartbeat | Proxmox host cron | `/usr/local/sbin/media-heartbeat` |
+| Alert channel | ntfy.sh | `https://ntfy.sh/<your-topic>` |
+
+---
+
+## 1. Pick the Alert Channel (ntfy)
+
+[ntfy](https://ntfy.sh) is a free push service: anything that can make an HTTP POST can notify your phone. No account is needed. A **topic** name acts as the password, so make it long and random:
+
+```bash
+# On the Proxmox host: create and keep the topic out of any git repo
+mkdir -p /root/monitoring
+umask 077
+echo "homelab-$(tr -dc 'a-z0-9' </dev/urandom | head -c 24)" > /root/monitoring/ntfy-topic
+cat /root/monitoring/ntfy-topic
+
+# Send a test
+curl -H "Title: Homelab alerts connected" -d "It works" "https://ntfy.sh/$(cat /root/monitoring/ntfy-topic)"
+```
+
+On your phone, install the **ntfy** app, tap **+**, and subscribe to that topic.
+
+> **Privacy:** alert text (service names and short status messages) passes through the public ntfy.sh server. Keep secrets, IPs and log lines out of alert messages. If you want everything in-house, self-host ntfy later and change one URL in each tool.
+
+---
+
+## 2. Self-Healing for the VPN Pair
+
+### Why gluetun's own retry wasn't enough
+
+- gluetun has a built-in health check and `HEALTH_RESTART_VPN=on` (the default), which restarts OpenVPN *inside* the container. After a fatal TLS error, OpenVPN can exit for good, and the internal retry doesn't bring it back.
+- Docker's `restart: unless-stopped` only restarts containers that **exit**. An *unhealthy* container keeps running forever.
+- qBittorrent uses `network_mode: "service:gluetun"`. When gluetun restarts, qBittorrent stays attached to the **old, dead** network and must be restarted too.
+
+### The fix
+
+1. A **health check on qBittorrent** that tests real internet through the tunnel, plus its Web UI.
+2. **autoheal** restarts any container labelled `autoheal=true` when it turns unhealthy. gluetun restarts first, then qBittorrent's check fails and it restarts onto the new network.
+3. autoheal talks to Docker through a **socket proxy** that only allows listing and restarting containers, never creating, deleting or exec.
+4. More **PIA port-forwarding regions**, so a reconnect can land on a working server.
+
+Changes to `/root/torrent/docker-compose.yml` in the Docker LXC:
+
+```yaml
+  gluetun:
+    # ...existing settings...
+    environment:
+      # ...
+      - SERVER_REGIONS=CA Toronto,CA Montreal,CA Ontario,CA Vancouver   # all support port forwarding
+    labels:
+      - autoheal=true          # restarted by autoheal when unhealthy
+    restart: unless-stopped
+
+  qbittorrent:
+    # ...existing settings...
+    healthcheck:               # unhealthy when the VPN tunnel has no internet or the Web UI is down
+      test: ["CMD-SHELL", "curl -fsS --max-time 10 -o /dev/null https://www.cloudflare.com/cdn-cgi/trace && curl -fsS --max-time 5 -o /dev/null http://localhost:8080/api/v2/app/version"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 120s
+    labels:
+      - autoheal=true
+    restart: unless-stopped
+
+  socket-proxy:                # Docker API for autoheal: list containers + restart only
+    image: lscr.io/linuxserver/socket-proxy:latest
+    container_name: socket-proxy
+    environment:
+      - CONTAINERS=1
+      - POST=1
+      - ALLOW_RESTARTS=1
+      - LOG_LEVEL=warning
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    read_only: true
+    tmpfs:
+      - /run
+    restart: unless-stopped
+
+  autoheal:                    # restarts containers labelled autoheal=true when their healthcheck fails
+    image: willfarrell/autoheal:latest
+    container_name: autoheal
+    depends_on:
+      - socket-proxy
+    environment:
+      - DOCKER_SOCK=tcp://socket-proxy:2375
+      - AUTOHEAL_CONTAINER_LABEL=autoheal
+      - AUTOHEAL_INTERVAL=30
+      - AUTOHEAL_START_PERIOD=300
+      - AUTOHEAL_DEFAULT_STOP_TIMEOUT=20
+      - WEBHOOK_URL=https://ntfy.sh/<your-topic>
+      - TZ=America/New_York
+    restart: unless-stopped
+```
+
+Find PIA regions that support port forwarding in gluetun's server list:
+
+```bash
+python3 -c "
+import json; d=json.load(open('/root/torrent/gluetun/servers/private internet access.json'))
+print(sorted({s['region'] for s in d['servers'] if s.get('port_forward')}))"
+```
+
+Apply:
+
+```bash
+cd /root/torrent
+docker compose pull gluetun socket-proxy autoheal
+docker compose up -d
+docker compose ps      # gluetun, qbittorrent and autoheal should show (healthy)
+```
+
+> **Why the localhost check works:** inside the shared network namespace, `localhost:8080` is qBittorrent's Web UI, and qBittorrent skips authentication for localhost. The Cloudflare trace URL is tiny and only reachable when the tunnel works, because gluetun's firewall blocks everything else.
+
+### Test it: break the VPN on purpose
+
+Wait 5 minutes after startup (autoheal's grace period), then drop all outbound traffic inside gluetun:
+
+```bash
+docker exec gluetun iptables -I OUTPUT 1 ! -o lo -j DROP
+docker logs -f autoheal
+```
+
+What happened on this stack:
+
+| Time | Event |
+|---|---|
+| 12:09:16 | Firewall rule added; tunnel dead |
+| 12:10:41 | gluetun unhealthy → autoheal restarts it (the restart also wipes the test rule) |
+| 12:12:11 | qBittorrent unhealthy (stuck on the old network) → autoheal restarts it |
+| 12:12:32 | Both healthy, qBittorrent `connected`; two ntfy alerts sent |
+
+About **3 minutes** from failure to full recovery, with no human involved.
+
+> **Known limit:** autoheal has no restart cap. If the VPN is down for a reason a restart can't fix (PIA outage, expired credentials), it keeps restarting every few minutes. Gatus (next section) alerts after a few failures so you know to step in.
+
+---
+
+## 3. Gatus Monitoring LXC
+
+[Gatus](https://github.com/TwiN/gatus) checks endpoints on a schedule and alerts when conditions fail. Its whole setup is one YAML file, so it can be rebuilt or versioned easily. It runs in **its own LXC**, so a dead Docker LXC or NAS can't take the monitor down with it.
+
+### Create the LXC
+
+On the Proxmox host:
+
+```bash
+pct create 106 local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst \
+  --hostname monitor --cores 1 --memory 512 --swap 256 --rootfs local-lvm:4 \
+  --net0 name=eth0,bridge=vmbr0,ip=192.168.87.159/24,gw=192.168.87.1 \
+  --nameserver 192.168.87.157 --searchdomain lab.seavy.dev \
+  --unprivileged 1 --features nesting=1,keyctl=1 --onboot 1 \
+  --timezone America/New_York --tags monitoring
+pct start 106
+pct exec 106 -- sh -c "apt-get update && apt-get install -y docker.io docker-compose curl"
+```
+
+### Compose and secrets
+
+`/opt/gatus/docker-compose.yml`:
+
+```yaml
+services:
+  gatus:
+    image: ghcr.io/twin/gatus:stable
+    container_name: gatus
+    env_file: .env
+    ports:
+      - 8080:8080
+    volumes:
+      - ./config:/config:ro
+      - ./data:/data
+    cap_add:
+      - NET_RAW        # ICMP checks
+    restart: unless-stopped
+```
+
+`/opt/gatus/.env` (mode `600`). Gatus substitutes `${VAR}` in its config:
+
+```bash
+NTFY_TOPIC=<your-topic>
+HEARTBEAT_TOKEN=<openssl rand -hex 24>
+TZ=America/New_York
+```
+
+### Checks
+
+`/opt/gatus/config/config.yaml`: each check alerts after 3 failures in a row and sends an "all clear" after 2 successes.
+
+```yaml
+storage:
+  type: sqlite
+  path: /data/data.db
+
+ui:
+  title: Homelab status
+  header: Homelab status
+
+alerting:
+  ntfy:
+    url: https://ntfy.sh
+    topic: "${NTFY_TOPIC}"
+    priority: 4
+    default-alert:
+      enabled: true
+      failure-threshold: 3
+      success-threshold: 2
+      send-on-resolved: true
+
+endpoints:
+  # --- Media ---
+  - name: Jellyfin
+    group: media
+    url: http://192.168.87.161:8096/health
+    interval: 1m
+    conditions: ["[STATUS] == 200", "[BODY] == Healthy"]
+    alerts: [{type: ntfy}]
+  - name: Seerr
+    group: media
+    url: http://192.168.87.206:5055/api/v1/status
+    interval: 1m
+    conditions: ["[STATUS] == 200"]
+    alerts: [{type: ntfy}]
+
+  # --- Downloads ---
+  - name: qBittorrent VPN connection
+    group: downloads
+    url: http://192.168.87.206:8080/api/v2/transfer/info
+    interval: 2m
+    conditions: ["[STATUS] == 200", "[BODY].connection_status == connected"]
+    alerts: [{type: ntfy, failure-threshold: 5, description: "qBittorrent has no VPN connection (gluetun)"}]
+  - name: Sonarr
+    group: downloads
+    url: http://192.168.87.206:8989/ping
+    interval: 1m
+    conditions: ["[STATUS] == 200"]
+    alerts: [{type: ntfy}]
+  - name: Radarr
+    group: downloads
+    url: http://192.168.87.206:7878/ping
+    interval: 1m
+    conditions: ["[STATUS] == 200"]
+    alerts: [{type: ntfy}]
+  - name: Prowlarr
+    group: downloads
+    url: http://192.168.87.206:9696/ping
+    interval: 1m
+    conditions: ["[STATUS] == 200"]
+    alerts: [{type: ntfy}]
+
+  # --- Storage ---
+  - name: NAS reachable
+    group: storage
+    url: icmp://192.168.87.165
+    interval: 1m
+    conditions: ["[CONNECTED] == true"]
+    alerts: [{type: ntfy}]
+  - name: NAS web UI
+    group: storage
+    url: http://192.168.87.165:9999/
+    interval: 5m
+    client: {timeout: 15s}
+    conditions: ["[STATUS] < 400"]
+    alerts: [{type: ntfy}]
+
+  # --- Network & infrastructure ---
+  - name: Lab HTTPS (NPM + certificate)
+    group: infrastructure
+    url: https://jellyfin.lab.seavy.dev/health
+    interval: 5m
+    conditions: ["[STATUS] == 200", "[CERTIFICATE_EXPIRATION] > 168h"]
+    alerts: [{type: ntfy, description: "NPM down or the *.lab certificate expires within 7 days"}]
+  - name: AdGuard DNS answers lab names
+    group: infrastructure
+    url: 192.168.87.157
+    dns:
+      query-name: seerr.lab.seavy.dev
+      query-type: A
+    interval: 2m
+    conditions: ["[DNS_RCODE] == NOERROR", "[BODY] == 192.168.87.158"]
+    alerts: [{type: ntfy}]
+  - name: Proxmox
+    group: infrastructure
+    url: https://192.168.87.151:8006/
+    interval: 2m
+    client: {insecure: true}
+    conditions: ["[STATUS] == 200"]
+    alerts: [{type: ntfy}]
+  - name: Home Assistant
+    group: infrastructure
+    url: https://ha.lab.seavy.dev/
+    interval: 2m
+    conditions: ["[STATUS] == 200"]
+    alerts: [{type: ntfy}]
+  - name: Tailscale router
+    group: infrastructure
+    url: icmp://192.168.87.164
+    interval: 2m
+    conditions: ["[CONNECTED] == true"]
+    alerts: [{type: ntfy}]
+
+# Pushed from the Proxmox host every 5 minutes (section 4).
+external-endpoints:
+  - name: media files readable
+    group: storage
+    token: "${HEARTBEAT_TOKEN}"
+    heartbeat:
+      interval: 15m
+    alerts: [{type: ntfy, failure-threshold: 2, success-threshold: 1, description: "Apps can't open files on the NAS (NFS/ACL), or the Proxmox heartbeat stopped"}]
+```
+
+Start it and confirm every check passes:
+
+```bash
+cd /opt/gatus && docker compose up -d
+curl -s localhost:8080/api/v1/endpoints/statuses | python3 -c "
+import sys,json; [print(e['group'], e['name'], e['results'][-1]['success']) for e in json.load(sys.stdin)]"
+```
+
+Then add `status.lab.seavy.dev` → `192.168.87.159:8080` in Nginx Proxy Manager, with the wildcard certificate and **Force SSL**. The `*.lab` wildcard DNS and the Tailscale route to NPM already cover it ([Local DNS guide](home-network-local-dns.md)).
+
+> **Every Tailscale member can see the status page.** It shows service names and up/down states only, no secrets. Add an NPM access list if you'd rather keep it to yourself.
+
+---
+
+## 4. Heartbeat: Can the Apps Actually Open Media Files?
+
+"Is the NAS up?" isn't enough. UGOS can stay reachable while refusing file opens for the apps' user IDs (see the [Media Server guide](home-media-server.md#_3-media-storage-the-nas-mount) and [Torrent guide §12](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs)). That's when Jellyfin shows **Playback failed due to a fatal player error**. The Proxmox host tests exactly that, as the real user IDs, and pushes the result to Gatus:
+
+`/usr/local/sbin/media-heartbeat` (mode `755`):
+
+```sh
+#!/bin/sh
+# Heartbeat to Gatus: can the media apps actually open files on the NAS?
+# Opens 10 random media files as the app UID (101000) and Jellyfin's UID (100107, primary gid 101000).
+# Reports failure if the mount is gone or more than 2 of the 20 opens fail.
+GATUS=http://192.168.87.159:8080
+KEY=storage_media-files-readable
+TOKEN=$(cat /root/monitoring/heartbeat-token)
+report() { curl -s -m 10 -o /dev/null -X POST -H "Authorization: Bearer $TOKEN" \
+  "$GATUS/api/v1/endpoints/$KEY/external?success=$1&error=$(echo "$2" | sed 's/ /%20/g')"; }
+
+if ! timeout 20 mountpoint -q /mnt/media || ! timeout 20 ls /mnt/media/movies >/dev/null 2>&1; then
+  report false "/mnt/media not mounted or not responding"; exit
+fi
+list=$(timeout 60 find /mnt/media/movies /mnt/media/tv -type f \( -name '*.mkv' -o -name '*.mp4' \) 2>/dev/null | shuf -n 10)
+bad=0; n=0
+for ug in 101000:101000 100107:101000; do
+  echo "$list" | { while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      timeout 15 setpriv --reuid=${ug%:*} --regid=${ug#*:} --clear-groups \
+        dd if="$f" of=/dev/null bs=4k count=1 status=none 2>/dev/null || echo x
+    done; } > /tmp/media-heartbeat.$ug
+  bad=$((bad + $(wc -l < /tmp/media-heartbeat.$ug))); n=$((n + 10))
+done
+rm -f /tmp/media-heartbeat.*
+if [ "$bad" -gt 2 ]; then report false "$bad of $n file opens refused by the NAS"; else report true ""; fi
+```
+
+```bash
+# Same token as HEARTBEAT_TOKEN in /opt/gatus/.env
+umask 077; echo "<token>" > /root/monitoring/heartbeat-token
+echo "*/5 * * * * root /usr/local/sbin/media-heartbeat" > /etc/cron.d/media-heartbeat
+/usr/local/sbin/media-heartbeat     # first run; takes ~30 s
+```
+
+The external endpoint's key is `<group>_<name>`, with spaces turned into dashes: `storage_media-files-readable`. Gatus alerts when the host reports a failure **or** when no report arrives for 15 minutes, which covers a dead Proxmox cron too.
+
+> **Expect alerts during a RAID reshape.** While the NAS rebuilds its array, UGOS refuses some file opens under load. The heartbeat will (correctly) report it. Retrying playback usually works; it clears when the reshape finishes.
+
+---
+
+## 5. Built-in Alerts: Sonarr, Radarr and Proxmox
+
+### Sonarr and Radarr
+
+In each app: **Settings → Connect → + → ntfy**:
+
+| Field | Value |
+|---|---|
+| Server URL | `https://ntfy.sh` |
+| Topics | `<your-topic>` |
+| Priority | High |
+| Notification triggers | **On Health Issue** and **On Health Restored** only |
+| Include Health Warnings | Off |
+
+Health errors include **Unable to communicate with download client** (qBittorrent down) and **Missing root folder** (NAS mount problems), so these fire for exactly the failures that matter. Click **Test**, then **Save**.
+
+### Proxmox
+
+Proxmox VE 8.1+ has a notification system with a **webhook** target. Run on the host:
+
+```bash
+b(){ printf %s "$1" | base64 -w0; }
+pvesh create /cluster/notifications/endpoints/webhook --name ntfy --method post \
+  --url "https://ntfy.sh/{{ secrets.topic }}" \
+  --body "$(b "{{ message }}")" \
+  --header "name=Title,value=$(b "Proxmox: {{ title }}")" \
+  --header "name=Tags,value=$(b "computer")" \
+  --secret "name=topic,value=$(b "$(cat /root/monitoring/ntfy-topic)")"
+pvesh create /cluster/notifications/matchers --name ntfy-warnings --target ntfy --match-severity "warning,error"
+pvesh create /cluster/notifications/targets/ntfy/test
+```
+
+Failed backups ([Backup guide](proxmox-backup-recovery.md)), replication or fencing errors now reach your phone. The default `mail-to-root` route stays as it was.
+
+---
+
+## 6. What Gets Caught
+
+| Failure | Detected by | Auto-fixed? |
+|---|---|---|
+| VPN tunnel dies (gluetun unhealthy) | gluetun healthcheck, Gatus "qBittorrent VPN connection" | **Yes**: autoheal restarts gluetun, then qBittorrent |
+| qBittorrent stuck on a dead network | qBittorrent healthcheck | **Yes**: autoheal |
+| Jellyfin, Seerr, *arr app down | Gatus | No, alert only |
+| Apps can't reach qBittorrent / root folder missing | Sonarr/Radarr Connect | No, alert only |
+| NAS refusing file opens (UGOS ACL) | Proxmox heartbeat | No, alert only |
+| NAS, Proxmox, HA, Tailscale router offline | Gatus | No, alert only |
+| DNS (AdGuard) or NPM broken, cert expiring | Gatus | No, alert only |
+| Backup job failed | Proxmox notifications | No, alert only |
+| Proxmox host or heartbeat cron dead | Gatus (heartbeat goes missing) | No, alert only |
+
+Only the VPN pair restarts automatically, because a restart reliably fixes it and is harmless. Everything else alerts you, since restarting a NAS or Jellyfin blindly can make things worse.
+
+---
+
+## 7. Next Steps (Optional)
+
+- **SMART trends:** [Scrutiny](https://github.com/AnalogJ/scrutiny) collects drive health over time; pair it with the NAS's own SMART tests.
+- **Watch the watcher:** a free [Healthchecks.io](https://healthchecks.io) check, pinged by a cron job on CT 106, alerts you if the monitor LXC itself dies.
+- **An AI on-call layer:** a scheduled, headless Claude Code run (`claude -p`) in the [Always-On Claude Code LXC](claude-code-remote-lxc.md) can read the Gatus API and logs, try only allowlisted fixes (restart named containers, pause torrents), and send a summary to ntfy. Keep its credentials narrow, cap restarts (e.g. 2 per service per 4 hours), require your approval for anything else, and treat log text as untrusted input. Use it for diagnosis and summaries, not as the first line of defense; that's what sections 2–5 are for.
+
+---
+
+## 8. Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| autoheal logs `Cannot connect to the Docker daemon` / 403 | socket-proxy missing `CONTAINERS=1`, `POST=1` or `ALLOW_RESTARTS=1` | Fix the env vars and `docker compose up -d socket-proxy` |
+| qBittorrent never turns healthy | The check can't reach the internet (VPN still connecting) or the Web UI port changed | `docker inspect --format '{{json .State.Health}}' qbittorrent` shows the check's output |
+| autoheal restarts gluetun every few minutes | The VPN can't connect at all (PIA outage, wrong credentials, no PF servers) | `docker logs gluetun`; check `OPENVPN_USER`, regions and PIA status |
+| Gatus "media files readable" shows no data | Token mismatch or wrong key | Token in `/root/monitoring/heartbeat-token` must equal `HEARTBEAT_TOKEN`; key is `storage_media-files-readable` |
+| Gatus ICMP checks fail | Container lacks raw-socket permission | Keep `cap_add: [NET_RAW]` in Gatus's compose |
+| No phone notifications | App not subscribed to the exact topic, or iOS notifications off | `curl -d test https://ntfy.sh/<topic>` and check the app |
