@@ -371,33 +371,71 @@ Then add `status.lab.seavy.dev` → `192.168.87.159:8080` in Nginx Proxy Manager
 
 "Is the NAS up?" isn't enough. UGOS can stay reachable while refusing file opens for the apps' user IDs (see the [Media Server guide](home-media-server.md#_3-media-storage-the-nas-mount) and [Torrent guide §12](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs)). That's when Jellyfin shows **Playback failed due to a fatal player error**. The Proxmox host tests exactly that, as the real user IDs, and pushes the result to Gatus:
 
-`/usr/local/sbin/media-heartbeat` (mode `755`):
+`/usr/local/sbin/media-heartbeat` (mode `755`). It also **heals** one failure on its own: a permission denial that got stuck in the Proxmox NFS cache (see below).
 
-```sh
-#!/bin/sh
+```bash
+#!/bin/bash
 # Heartbeat to Gatus: can the media apps actually open files on the NAS?
-# Opens 10 random media files as the app UID (101000) and Jellyfin's UID (100107, primary gid 101000).
-# Reports failure if the mount is gone or more than 2 of the 20 opens fail.
+# Every run (cron, every 5 min): opens 10 random media files as the app UID (101000)
+# and Jellyfin's UID (100107, primary gid 101000).
+# Hourly (minute < 5): opens EVERY library video as Jellyfin's UID.
+#
+# Self-heal: the NFS client caches "permission denied" per user until the file changes,
+# so a refusal the NAS hands out under load (e.g. during a RAID reshape) can stick forever.
+# On any refusal we evict the inode cache (drop_caches=2, at most every 10 min) and retry.
+# Only refusals that survive the retry count against the heartbeat.
 GATUS=http://192.168.87.159:8080
 KEY=storage_media-files-readable
 TOKEN=$(cat /root/monitoring/heartbeat-token)
+TOPIC=$(cat /root/monitoring/ntfy-topic)
+STAMP=/run/media-heartbeat.lastdrop
+JF=100107:101000
+APP=101000:101000
+
 report() { curl -s -m 10 -o /dev/null -X POST -H "Authorization: Bearer $TOKEN" \
   "$GATUS/api/v1/endpoints/$KEY/external?success=$1&error=$(echo "$2" | sed 's/ /%20/g')"; }
+notify() { curl -s -m 10 -o /dev/null -H "Title: NAS media access" -H "Priority: low" \
+  -H "Tags: broom" -d "$1" "https://ntfy.sh/$TOPIC"; }
+
+# can_open UID:GID < list  -> prints the files that could not be opened
+can_open() {
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    timeout 15 setpriv --reuid="${1%:*}" --regid="${1#*:}" --clear-groups \
+      dd if="$f" of=/dev/null bs=4k count=1 status=none 2>/dev/null || printf '%s\n' "$f"
+  done
+}
 
 if ! timeout 20 mountpoint -q /mnt/media || ! timeout 20 ls /mnt/media/movies >/dev/null 2>&1; then
   report false "/mnt/media not mounted or not responding"; exit
 fi
-list=$(timeout 60 find /mnt/media/movies /mnt/media/tv -type f \( -name '*.mkv' -o -name '*.mp4' \) 2>/dev/null | shuf -n 10)
-bad=0; n=0
-for ug in 101000:101000 100107:101000; do
-  echo "$list" | { while IFS= read -r f; do
-      [ -n "$f" ] || continue
-      timeout 15 setpriv --reuid=${ug%:*} --regid=${ug#*:} --clear-groups \
-        dd if="$f" of=/dev/null bs=4k count=1 status=none 2>/dev/null || echo x
-    done; } > /tmp/media-heartbeat.$ug
-  bad=$((bad + $(wc -l < /tmp/media-heartbeat.$ug))); n=$((n + 10))
-done
-rm -f /tmp/media-heartbeat.*
+
+all=$(timeout 120 find /mnt/media/movies /mnt/media/tv -type f \( -name '*.mkv' -o -name '*.mp4' -o -name '*.m4v' -o -name '*.avi' \) 2>/dev/null)
+sample=$(printf '%s\n' "$all" | shuf -n 10)
+n=20
+fails=$( { printf '%s\n' "$sample" | can_open $APP; printf '%s\n' "$sample" | can_open $JF; } | sort -u)
+
+# Hourly full sweep as Jellyfin's UID
+if [ "$(date +%M)" -lt 5 ] || [ -n "$FULL" ]; then
+  fails=$(printf '%s\n%s\n' "$fails" "$(printf '%s\n' "$all" | can_open $JF)" | sed '/^$/d' | sort -u)
+  n=$(( n + $(printf '%s\n' "$all" | grep -c .) ))
+fi
+
+before=$(printf '%s\n' "$fails" | grep -c .)
+if [ "$before" -gt 0 ]; then
+  last=$(cat "$STAMP" 2>/dev/null || echo 0)
+  if [ $(( $(date +%s) - last )) -ge 600 ]; then
+    sync; echo 2 > /proc/sys/vm/drop_caches; date +%s > "$STAMP"
+    sleep 2
+    fails=$( { printf '%s\n' "$fails" | can_open $APP; printf '%s\n' "$fails" | can_open $JF; } | sort -u)
+    after=$(printf '%s\n' "$fails" | grep -c .)
+    cleared=$(( before - after ))
+    [ "$cleared" -gt 0 ] && notify "Cleared $cleared stuck permission denial(s) on /mnt/media by flushing the NFS inode cache. Still failing: $after."
+    logger -t media-heartbeat "refused=$before cleared=$cleared still_failing=$after"
+  fi
+fi
+
+bad=$(printf '%s\n' "$fails" | grep -c .)
 if [ "$bad" -gt 2 ]; then report false "$bad of $n file opens refused by the NAS"; else report true ""; fi
 ```
 
@@ -405,12 +443,31 @@ if [ "$bad" -gt 2 ]; then report false "$bad of $n file opens refused by the NAS
 # Same token as HEARTBEAT_TOKEN in /opt/gatus/.env
 umask 077; echo "<token>" > /root/monitoring/heartbeat-token
 echo "*/5 * * * * root /usr/local/sbin/media-heartbeat" > /etc/cron.d/media-heartbeat
-/usr/local/sbin/media-heartbeat     # first run; takes ~30 s
+/usr/local/sbin/media-heartbeat     # first run; takes a few seconds
+FULL=1 /usr/local/sbin/media-heartbeat   # force the full-library sweep
 ```
 
 The external endpoint's key is `<group>_<name>`, with spaces turned into dashes: `storage_media-files-readable`. Gatus alerts when the host reports a failure **or** when no report arrives for 15 minutes, which covers a dead Proxmox cron too.
 
-> **Expect alerts during a RAID reshape.** While the NAS rebuilds its array, UGOS refuses some file opens under load. The heartbeat will (correctly) report it. Retrying playback usually works; it clears when the reshape finishes.
+> **Expect alerts during a RAID reshape.** While the NAS rebuilds its array, UGOS refuses some file opens under load. The heartbeat will (correctly) report it. Retrying playback usually works.
+
+### Stuck denials and the self-heal
+
+After the December 2026 RAID1→RAID5 reshape, 20 of 1,400 videos (most of the Curious George episodes) **still** wouldn't play days later, even with the NAS idle. The files and their UGOS ACLs were identical to working ones. The cause was on the client side:
+
+- The Linux NFS client caches **"can this user open this file?" answers per user**. It only throws them out when the file's attributes change (or the inode is evicted).
+- Finished videos never change. So a refusal the NAS handed out once under reshape load was cached **indefinitely** for Jellyfin's and the apps' user IDs.
+- Root kept working the whole time (`no_root_squash` skips that check), which hides the problem if you test as root.
+
+The fix is to evict the inode cache on the Proxmox host. That's harmless: it only drops unused directory and inode entries, not file data:
+
+```bash
+sync; echo 2 > /proc/sys/vm/drop_caches
+```
+
+The heartbeat does this automatically. Whenever any open is refused (the 5-minute sample or the hourly full sweep), it flushes the cache at most once every 10 minutes and retries just the failed files. Anything it clears shows up as a low-priority ntfy message (*Cleared N stuck permission denial(s)…*) and in `journalctl -t media-heartbeat`. Only refusals that survive the retry count against the Gatus check.
+
+> **Test as the real identity.** The Jellyfin service runs as `jellyfin` with `Group=media` (gid 1000 → host 101000). The UGOS NFS server only honors the **primary** group, so `su jellyfin` (primary group `jellyfin`) is denied everything. Use `setpriv --reuid=107 --regid=1000 --init-groups …` inside CT 100, or `setpriv --reuid=100107 --regid=101000 --clear-groups …` on the host.
 
 ---
 
@@ -459,6 +516,7 @@ Failed backups ([Backup guide](proxmox-backup-recovery.md)), replication or fenc
 | Jellyfin, Seerr, *arr app down | Gatus | No, alert only |
 | Apps can't reach qBittorrent / root folder missing | Sonarr/Radarr Connect | No, alert only |
 | NAS refusing file opens (UGOS ACL) | Proxmox heartbeat | No, alert only |
+| Refusal stuck in the NFS client cache | Proxmox heartbeat (hourly full sweep) | **Yes**: flushes the inode cache, low-priority ntfy |
 | NAS, Proxmox, HA, Tailscale router offline | Gatus | No, alert only |
 | DNS (AdGuard) or NPM broken, cert expiring | Gatus | No, alert only |
 | Backup job failed | Proxmox notifications | No, alert only |
