@@ -24,6 +24,7 @@ flowchart LR
 
     subgraph Mon["Monitor LXC (CT 106)"]
         Gatus["Gatus<br>status.lab.seavy.dev"]
+        Scrutiny["Scrutiny + InfluxDB<br>scrutiny.lab.seavy.dev"]
     end
 
     PVE["Proxmox host<br>media-heartbeat cron<br>+ notifications"]
@@ -34,7 +35,9 @@ flowchart LR
     Heal --> Proxy -->|"restart unhealthy"| Gluetun & QBT
     Gatus -->|"checks every 1–5 min"| Services & QBT & Arr
     PVE -->|"heartbeat every 5 min"| Gatus
-    Gatus & Heal & Arr & PVE --> Ntfy --> Phone
+    NASC["NAS: Scrutiny collector"] & PVE -->|"SMART data daily"| Scrutiny
+    Gatus -->|"health check"| Scrutiny
+    Gatus & Heal & Arr & PVE & Scrutiny --> Ntfy --> Phone
 ```
 
 | What | Where | Address |
@@ -42,6 +45,8 @@ flowchart LR
 | Gatus status page | CT 106 `monitor` | `https://status.lab.seavy.dev` (`192.168.87.159:8080`) |
 | autoheal + socket-proxy | CT 101 Docker compose | none (no ports) |
 | NAS file-access heartbeat | Proxmox host cron | `/usr/local/sbin/media-heartbeat` |
+| Scrutiny drive health | CT 106 `/opt/scrutiny` | `https://scrutiny.lab.seavy.dev` (`192.168.87.159:8081`) |
+| SMART collectors | Proxmox host cron, NAS Docker container | daily, push to Scrutiny |
 | Alert channel | ntfy.sh | `https://ntfy.sh/<your-topic>` |
 
 ---
@@ -190,7 +195,7 @@ On the Proxmox host:
 
 ```bash
 pct create 106 local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst \
-  --hostname monitor --cores 1 --memory 512 --swap 256 --rootfs local-lvm:4 \
+  --hostname monitor --cores 1 --memory 1024 --swap 512 --rootfs local-lvm:8 \
   --net0 name=eth0,bridge=vmbr0,ip=192.168.87.159/24,gw=192.168.87.1 \
   --nameserver 192.168.87.157 --searchdomain lab.seavy.dev \
   --unprivileged 1 --features nesting=1,keyctl=1 --onboot 1 \
@@ -507,7 +512,151 @@ Failed backups ([Backup guide](proxmox-backup-recovery.md)), replication or fenc
 
 ---
 
-## 6. What Gets Caught
+## 6. Drive Health: Scrutiny
+
+Gatus tells you a service is down; it can't tell you a disk is *about to* fail. [Scrutiny](https://github.com/AnalogJ/scrutiny) records every drive's SMART attributes each day, compares them against failure rates from Backblaze's drive statistics, and alerts on the trend. That matters here: the NAS runs **used enterprise drives** (the HGSTs have ~57,000 power-on hours) in a RAID5 that survives only one failure.
+
+It's hub-and-spoke:
+
+- **Hub** (web UI, API, InfluxDB history) runs on the monitor LXC next to Gatus.
+- **Collectors** run wherever the disks are: the Proxmox host and the NAS. Each runs `smartctl` once a day and pushes the results to the hub. The NAS never has to accept connections.
+
+> **Sizing.** InfluxDB needs more room than Gatus alone. CT 106 was grown to **1 GB RAM / 512 MB swap / 8 GB disk**: `pct set 106 -memory 1024 -swap 512 && pct resize 106 rootfs 8G` (both apply live).
+
+### Hub on CT 106
+
+`/opt/scrutiny/docker-compose.yml`:
+
+```yaml
+services:
+  influxdb:
+    image: influxdb:2.8
+    restart: unless-stopped
+    volumes:
+      - ./influxdb:/var/lib/influxdb2
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8086/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+
+  web:
+    image: ghcr.io/analogj/scrutiny:v0.10.0-web
+    restart: unless-stopped
+    ports:
+      - "8081:8080"   # Gatus already uses 8080 on this LXC
+    volumes:
+      - ./config:/opt/scrutiny/config
+    environment:
+      SCRUTINY_WEB_INFLUXDB_HOST: influxdb
+      TZ: America/New_York
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+```
+
+InfluxDB isn't published on a port; only the web container talks to it. `/opt/scrutiny/config/scrutiny.yaml` (mode `600`, since it holds the ntfy topic):
+
+```yaml
+version: 1
+web:
+  listen: {port: 8080, host: 0.0.0.0, basepath: ''}
+  database: {location: /opt/scrutiny/config/scrutiny.db}
+  src: {frontend: {path: /opt/scrutiny/web}}
+  influxdb: {host: influxdb, port: 8086, retention_policy: true}
+log: {file: '', level: INFO}
+notify:
+  on_missed_upload: true     # alert if a collector stops reporting...
+  upload_period: 24h         # ...for more than ~26 h (10% grace)
+  on_smartctl_error: true
+  urls:
+    - "ntfy://ntfy.sh/<your-topic>?title=Scrutiny%20drive%20alert&tags=floppy_disk&priority=high"
+```
+
+```bash
+cd /opt/scrutiny && docker compose up -d
+curl -s localhost:8081/api/health                  # {"success":true}
+curl -s -X POST localhost:8081/api/health/notify   # sends a test ntfy message
+```
+
+NPM proxy host `scrutiny.lab.seavy.dev` → `http://192.168.87.159:8081` (the `*.lab` wildcard in AdGuard already points at NPM). Gatus watches the hub itself:
+
+```yaml
+  - name: Scrutiny (drive health)
+    group: storage
+    url: http://192.168.87.159:8081/api/health
+    interval: 5m
+    conditions: ["[STATUS] == 200", "[BODY].success == true"]
+    alerts: [{type: ntfy}]
+```
+
+### Collector on the Proxmox host
+
+The host has one disk (the boot SSD). Use the release binary, and check it against the SHA-256 digest GitHub lists for the asset:
+
+```bash
+curl -fsSL -o /tmp/scrutiny-collector-metrics \
+  https://github.com/AnalogJ/scrutiny/releases/download/v0.10.0/scrutiny-collector-metrics-linux-amd64
+sha256sum /tmp/scrutiny-collector-metrics   # must match the release page
+install -m 755 /tmp/scrutiny-collector-metrics /usr/local/bin/
+```
+
+`/etc/scrutiny/collector.yaml`:
+
+```yaml
+version: 1
+host:
+  id: pve
+api:
+  endpoint: http://192.168.87.159:8081
+devices:
+  # The boot SSD doesn't support the SCT temperature log (part of --xall): smartctl exits 4 and
+  # Scrutiny would raise a smartctl-error alert every run. Everything else in --xall works.
+  - device: /dev/sda
+    type: sat
+    commands:
+      metrics_smart_args: "--all -l xerror -l xselftest -l devstat -l sataphy -l ssd --json -T permissive"
+```
+
+```bash
+echo "15 3 * * * root /usr/local/bin/scrutiny-collector-metrics run --config /etc/scrutiny/collector.yaml >/var/log/scrutiny-collector.log 2>&1" \
+  > /etc/cron.d/scrutiny-collector
+/usr/local/bin/scrutiny-collector-metrics run --config /etc/scrutiny/collector.yaml   # first run
+```
+
+> **Check `smartctl`'s exit code on each new disk.** Run `smartctl --xall /dev/sdX; echo $?`. Anything other than `0` turns into a daily false alarm. Find the failing log by trying each `-l` option on its own, then drop it as above.
+
+### Collector on the NAS
+
+UGOS only lets root use Docker, so run this once over SSH (it prompts for your NAS password). The container then shows up in the UGOS **Docker** app and restarts with the NAS:
+
+```bash
+ssh -t <nas-user>@192.168.87.165 'sudo docker run -d --name scrutiny-collector --restart unless-stopped \
+  --cap-add SYS_RAWIO -v /run/udev:/run/udev:ro \
+  --device /dev/sda --device /dev/sdb --device /dev/sdc --device /dev/sdd \
+  -e COLLECTOR_API_ENDPOINT=http://192.168.87.159:8081 -e COLLECTOR_HOST_ID=nas \
+  -e COLLECTOR_CRON_SCHEDULE="30 3 * * *" -e COLLECTOR_RUN_STARTUP=true -e TZ=America/New_York \
+  ghcr.io/analogj/scrutiny:v0.10.0-collector'
+```
+
+`COLLECTOR_RUN_STARTUP=true` uploads right away, so the drives appear in the dashboard within a minute. After that it runs daily at 03:30. A drive added later needs another `--device`: remove the container (`sudo docker rm -f scrutiny-collector`) and run the command again.
+
+### Reading the dashboard
+
+- **Passed / Failed** per drive comes from two checks: the drive's own SMART verdict, and Scrutiny comparing critical attributes against Backblaze failure rates. Under **Settings**, *Device status – thresholds* chooses which one triggers a failure (*Both* is the sensible default).
+- The attributes that matter most on spinning disks are **5** (reallocated sectors), **197** (pending sectors), **198** (offline uncorrectable) and **199** (UDMA CRC errors, usually a cable or bay). Any of them **rising** is the signal to order a replacement, even if the drive still says *Passed*.
+- Give each drive a friendly name (its bay, e.g. *Bay 3: sdc*) in its device settings, so alerts say which bay to pull.
+
+---
+
+## 7. What Gets Caught
 
 | Failure | Detected by | Auto-fixed? |
 |---|---|---|
@@ -520,21 +669,22 @@ Failed backups ([Backup guide](proxmox-backup-recovery.md)), replication or fenc
 | NAS, Proxmox, HA, Tailscale router offline | Gatus | No, alert only |
 | DNS (AdGuard) or NPM broken, cert expiring | Gatus | No, alert only |
 | Backup job failed | Proxmox notifications | No, alert only |
+| Drive SMART failure or degrading attributes | Scrutiny | No, alert only (replace the drive) |
+| A drive or host stops reporting SMART data | Scrutiny (missed upload after 24h) | No, alert only |
 | Proxmox host or heartbeat cron dead | Gatus (heartbeat goes missing) | No, alert only |
 
 Only the VPN pair restarts automatically, because a restart reliably fixes it and is harmless. Everything else alerts you, since restarting a NAS or Jellyfin blindly can make things worse.
 
 ---
 
-## 7. Next Steps (Optional)
+## 8. Next Steps (Optional)
 
-- **SMART trends:** [Scrutiny](https://github.com/AnalogJ/scrutiny) collects drive health over time; pair it with the NAS's own SMART tests.
 - **Watch the watcher:** a free [Healthchecks.io](https://healthchecks.io) check, pinged by a cron job on CT 106, alerts you if the monitor LXC itself dies.
 - **An AI on-call layer:** a scheduled, headless Claude Code run (`claude -p`) in the [Always-On Claude Code LXC](claude-code-remote-lxc.md) can read the Gatus API and logs, try only allowlisted fixes (restart named containers, pause torrents), and send a summary to ntfy. Keep its credentials narrow, cap restarts (e.g. 2 per service per 4 hours), require your approval for anything else, and treat log text as untrusted input. Use it for diagnosis and summaries, not as the first line of defense; that's what sections 2–5 are for.
 
 ---
 
-## 8. Troubleshooting
+## 9. Troubleshooting
 
 | Symptom | Cause | Fix |
 |---|---|---|
