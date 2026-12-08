@@ -15,7 +15,7 @@ flowchart LR
             Host["Host config<br/>/etc, /usr/local/sbin, /root"]
             Job["Nightly vzdump job<br/>+ host config script"]
         end
-        subgraph NAS["NAS (192.168.87.165), RAID 1"]
+        subgraph NAS["NAS (192.168.87.165), RAID 5"]
             Media[("media share<br/>/mnt/media library")]
             Backup[("proxmox-backup share<br/>dump/ + host/")]
         end
@@ -36,7 +36,7 @@ flowchart LR
 
 | Item | Where | Notes |
 |---|---|---|
-| Backup share on the UGREEN NAS (UGOS Pro, 2 × 6 TB in RAID 1) | `192.168.87.165:/volume1/proxmox-backup` | Same NAS as the media share in the [Torrent guide](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs) |
+| Backup share on the UGREEN NAS (UGOS Pro, 4 × 6 TB in RAID 5) | `192.168.87.165:/volume1/proxmox-backup` | Same NAS as the media share in the [Torrent guide](torrent-client-pia-vpn.md#move-media-to-a-nas-nfs) |
 | Proxmox storage ID | `nas-backup` | Mounted on the host at `/mnt/pve/nas-backup` |
 | Proxmox Backup Server (optional) | `<pbs-ip>` | Only if you do [Section 9](#_9-optional-proxmox-backup-server) |
 
@@ -59,7 +59,7 @@ A Proxmox backup job backs up **guests**: containers and VMs. It does **not** ba
 | Media library (`/mnt/media`) | The NAS | **Not covered here.** It's a bind mount, so vzdump never includes it |
 
 > [!IMPORTANT]
-> **Bind mounts are never in a vzdump backup.** The `mp0 /mnt/media` line in the Docker and Jellyfin containers is saved as a line in the container's config, but none of the files behind it are. That's what you want for a multi-terabyte library, but it means the media's only protection is the NAS's RAID 1 mirror and its snapshots. A mirror isn't a backup: a deleted file is gone from both drives. Turn on **scheduled snapshots** for the media share on the NAS (UGOS Pro's **Snapshots** feature, which needs a Btrfs volume), and see [Section 10](#_10-off-site-copy-3-2-1) for an off-site copy of anything you can't re-download.
+> **Bind mounts are never in a vzdump backup.** The `mp0 /mnt/media` line in the Docker and Jellyfin containers is saved as a line in the container's config, but none of the files behind it are. That's what you want for a multi-terabyte library, but it means the media's only protection is the NAS's RAID 5 array and its snapshots. RAID isn't a backup: a deleted file is gone from every drive at once. Turn on **scheduled snapshots** for the media share on the NAS (UGOS Pro's **Snapshots** feature, which needs a Btrfs volume), and see [Section 10](#_10-off-site-copy-3-2-1) for an off-site copy of anything you can't re-download.
 
 ### How much space it takes
 
@@ -134,6 +134,21 @@ pvesm add nfs nas-backup --server 192.168.87.165 --export /volume1/proxmox-backu
 pvesm status                      # nas-backup should be "active"
 df -h /mnt/pve/nas-backup         # shows the NAS's free space
 ```
+
+### 3.3 Give vzdump a local temp folder (unprivileged containers)
+
+```bash
+mkdir -p /var/tmp/vzdump
+echo "tmpdir: /var/tmp/vzdump" >> /etc/vzdump.conf
+```
+
+**Don't skip this.** Every container here is **unprivileged**, so vzdump runs its `tar` as the container's mapped root user (`100000` on the host), not as real root. That user writes the temporary archive, and UGOS refuses it on the NFS share even though the folder looks `777` from Proxmox. Without a local `tmpdir`, the first real run backed up the Home Assistant VM fine and failed **every container** within a second:
+
+```text
+tar: /mnt/pve/nas-backup/dump/vzdump-lxc-104-….tmp: Cannot open: Permission denied
+```
+
+With `tmpdir` set, the archive is built on the host's own disk and then copied to the NAS as root. The host needs free space for the largest compressed container (about 3 GB here; `/` has over 80 GB free).
 
 > 💡 **Why not reuse `/mnt/media`?** That share is mounted through `/etc/fstab` for the bind mounts. Proxmox storage entries are mounted and checked by Proxmox itself: a backup job sees straight away when the NAS is offline and fails with a clear error, instead of writing into an empty folder.
 
@@ -455,7 +470,7 @@ PBS stores backups in chunks and only sends chunks that changed, so nightly back
 | Option | Protects against | Notes |
 |---|---|---|
 | **A separate small PC or old laptop** ⭐ | Host failure, guest mistakes | The standard setup. Install the PBS ISO on it, with a disk large enough for the datastore |
-| **A VM on the UGREEN NAS** | Host failure, guest mistakes | UGOS Pro's **Virtual Machine** app runs on the Intel-based DXP models. Give PBS 2 GB RAM or more and put its datastore on the RAID 1 pool. Keeps the hardware count down, but check how much RAM your model has first |
+| **A VM on the UGREEN NAS** | Host failure, guest mistakes | UGOS Pro's **Virtual Machine** app runs on the Intel-based DXP models. Give PBS 2 GB RAM or more and put its datastore on the RAID 5 pool. Keeps the hardware count down, but check how much RAM your model has first |
 | **An LXC or VM on this Proxmox host** | Guest mistakes only | If the host dies, the backup server dies with it. Only worth it with an off-site sync ([Section 10](#_10-off-site-copy-3-2-1)) |
 
 ### Setup outline
@@ -508,6 +523,7 @@ Home Assistant can also send its own backups to **Home Assistant Cloud** (Nabu C
 |---|---|---|
 | Job fails: `storage 'nas-backup' is not online` | NAS off, asleep, or its IP changed | Check the NAS is up at `192.168.87.165`, then `pvesm status`. Turn off disk hibernation for the backup volume if the NAS sleeps |
 | `Permission denied` or `unable to create temporary directory` on the share | NFS rule squashes root | Set the backup share's NFS squash to **No mapping** ([Section 3.1](#_31-create-the-share-on-the-nas)) |
+| VMs back up, but every **container** fails at once: `tar: …/dump/vzdump-lxc-….tmp: Cannot open: Permission denied` | Unprivileged containers write as uid `100000`, which the NAS refuses | Set `tmpdir: /var/tmp/vzdump` in `/etc/vzdump.conf` ([Section 3.3](#_33-give-vzdump-a-local-temp-folder-unprivileged-containers)) |
 | VM backup log: `guest-fsfreeze-freeze failed - got timeout` | Guest agent option off, or not restarted since turning it on | Turn on **QEMU Guest Agent** in the VM's Options, then **shut down and start** the VM ([Section 5](#snapshot-mode-needs-the-guest-agent)) |
 | Container shows a lock icon; `CT is locked (backup)` | A backup job was interrupted | `pct unlock <ctid>` (`qm unlock <vmid>` for a VM) |
 | Container backup falls back to `suspend mode` | The container has a disk on storage without snapshots | Move that disk to `local-lvm`, or mark the mount point as not backed up |
