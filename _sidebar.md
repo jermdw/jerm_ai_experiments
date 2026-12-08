@@ -9,6 +9,7 @@
   * [Homelab Monitoring & Self-Healing](guides/homelab-monitoring.md)
   * [Always-On Claude Code (Proxmox LXC)](guides/claude-code-remote-lxc.md)
   * [Desk Cable Management](guides/desk-cable-management.md)
+  * [Closet UPS & Safe Shutdown (NUT)](guides/closet-ups-nut.md)
 
 * **Projects**
   * [Matchday: TC002 Score Ticker](https://github.com/jermdw/matchday)

@@ -90,6 +90,15 @@ A clean, traceable desk setup built around an under-desk GoldenMate UPS that kee
 - **Labels**: Placement, flag vs wrap labels, naming by device, and a UPS outlet map.
 - **Checklist**: Order of work and a final check, including an unplug test of the UPS.
 
+### 🔋 [Closet UPS & Safe Shutdown Guide (NUT on Proxmox Edition)](guides/closet-ups-nut.md)
+Move the NAS and the Proxmox host into a closet on their own UPS, and shut them down in the right order when the power goes out.
+- **Picking a UPS**: Load sizing, pure sine wave and USB HID, and why no SNMP card is needed.
+- **Closet setup**: Heat and airflow, battery outlets (switch included), and power-on-after-outage settings.
+- **NUT on the Proxmox host**: `usbhid-ups` driver, network server on port 3493, and the NAS as a secondary client.
+- **Ordered shutdown**: A 5-minute timer that stops guests, unmounts the `hard` NFS shares, then powers off the NAS and Proxmox, with ntfy alerts at each step.
+- **Automatic recovery**: Having the UPS cut its outlets so everything reboots when the power returns.
+- **Monitoring & tests**: Home Assistant NUT integration, a Gatus check, a closet temperature alert, and a pull-the-plug test plan.
+
 ---
 
 ## 🧪 Projects
@@ -115,7 +124,9 @@ An AWTRIX NG app that shows today's soccer scores from the leagues you follow, a
 │   ├── torrent-client-pia-vpn.md # qBittorrent + Gluetun + PIA VPN guide
 │   ├── proxmox-backup-recovery.md # vzdump / PBS backups and restores for Proxmox
 │   ├── homelab-monitoring.md      # Gatus + autoheal + ntfy monitoring and self-healing
-│   └── claude-code-remote-lxc.md  # Always-on Claude Code (Remote Control) in a Proxmox LXC
+│   ├── claude-code-remote-lxc.md  # Always-on Claude Code (Remote Control) in a Proxmox LXC
+│   ├── desk-cable-management.md   # Under-desk UPS and cable routing
+│   └── closet-ups-nut.md          # Closet UPS + NUT ordered shutdown for the NAS and Proxmox
 ├── scripts/
 │   └── claude-lxc-setup.sh     # Creates the always-on Claude Code LXC (run on the Proxmox host)
 └── prompts/                    # Experiment prompt archives
