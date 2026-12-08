@@ -218,6 +218,8 @@ Two small scripts do the work:
 | `/usr/local/bin/ups-event` | `nut` (called by NUT's `upssched` on each event) | Sends ntfy alerts; after 5 minutes on battery, starts the shutdown. |
 | `/usr/local/sbin/ups-shutdown-prep` | `root` | Stops every guest, then unmounts every NFS share. Safe to run twice. |
 
+> **DNS during a shutdown:** once AdGuard stops, alerts can only reach ntfy.sh if the Proxmox host has another resolver. Make sure `/etc/resolv.conf` on the host (**node → System → DNS** in the web UI) lists a public server such as `1.1.1.1` after AdGuard.
+
 ### Store the ntfy topic where NUT can read it
 
 The topic from the [Monitoring guide](homelab-monitoring.md#1-pick-the-alert-channel-ntfy) lives in `/root/monitoring/`, which the `nut` user can't read. Copy it:
@@ -282,8 +284,13 @@ notify() {  # title, tags, priority, message
 case "$1" in
   onbatt)   notify "UPS on battery" zap high \
               "Power is out. The homelab shuts down in 5 minutes unless it comes back." ;;
-  online)   notify "UPS back on mains" white_check_mark default \
-              "Power is back. Any pending shutdown is cancelled." ;;
+  online)   if [ -e /run/ups-shutdown-prep.started ]; then
+              notify "UPS back on mains" white_check_mark default \
+                "Power is back, but the shutdown already started. It will finish, and everything reboots when the UPS cycles power."
+            else
+              notify "UPS back on mains" white_check_mark default \
+                "Power is back. The pending shutdown is cancelled."
+            fi ;;
   lowbatt)  notify "UPS battery low" warning urgent "Low battery: shutting down now." ;;
   commbad)  notify "UPS not responding" electric_plug high \
               "Proxmox has lost contact with the UPS for 1 minute (USB cable or driver)." ;;
@@ -393,7 +400,7 @@ Check from the Proxmox host that the NAS is connected:
 upsc -c ups        # lists connected clients; 192.168.87.165 should be there
 ```
 
-> ❓ **To confirm:** that UGOS Pro supports a network UPS (NUT) client, what it calls it, and whether it lets you type a user and password. If it only accepts fixed credentials (Synology uses `monuser` / `secret`), add that user to `upsd.users` as `upsmon secondary` instead. If UGOS Pro has no network UPS option at all, use the SSH fallback below.
+> ❓ **To confirm:** that UGOS Pro supports a network UPS (NUT) client, what it calls it, that it **shuts down when the server sends a forced shutdown** (test 4 in section 9 checks this), and whether it lets you type a user and password. If it only accepts fixed credentials (Synology uses `monuser` / `secret`), add that user to `upsd.users` as `upsmon secondary` instead. If UGOS Pro has no network UPS option at all, use the SSH fallback below.
 
 ### Fallback: shut the NAS down over SSH
 
@@ -489,6 +496,7 @@ sudo -u nut /usr/local/bin/ups-event online
 - ntfy: **UPS on battery**, then **Homelab shutting down** a minute later
 - the guests stopping (Proxmox web UI, while it's still up)
 - the NAS powering off, then the Beelink
+- **Pass/fail:** the NAS must start powering off within about 30–60 seconds of the **Homelab shutting down** alert's guest stop finishing. If it doesn't, UGOS isn't acting on the forced-shutdown signal, and the UPS will cut its power before the NAS's own timer fires. Plug the UPS back in right away and switch to the [SSH fallback](#fallback-shut-the-nas-down-over-ssh).
 - a couple of minutes later, the UPS turning its outlets off
 
 Plug the UPS back in. Both machines should boot by themselves, the NAS share should mount, and the guests should start in order. Check with `findmnt /mnt/media` and the Gatus status page. Then set the timer back to `300` and restart `nut-monitor`.
@@ -506,6 +514,7 @@ Repeat the short test once or twice a year. Repeat the full test after big chang
 | ntfy alerts never arrive | Run `sudo -u nut /usr/local/bin/ups-event onbatt`. Check that `/etc/nut/ntfy-topic` is readable by `nut`. |
 | Timer fires but nothing shuts down | `journalctl -t ups-event -t ups-shutdown-prep -t upsmon -b -1`. A `sudo` error means the paths in `/etc/sudoers.d/nut-ups` don't match the script exactly. |
 | Proxmox shutdown hangs on `/mnt/media` | The NAS went away first. Check that the NAS's own UPS rule is set to low battery or more than 10 minutes, so it waits for the forced-shutdown signal. |
+| NAS loses power abruptly in the full test | UGOS ignored the forced shutdown. Use the [SSH fallback](#fallback-shut-the-nas-down-over-ssh), or raise `offdelay` above the NAS's own on-battery timer. |
 | Machines stay off after the power returns | The UPS didn't cut its outlets (check `ups.delay.shutdown` and that `/etc/killpower` gets created), or the BIOS / UGOS power-on setting is off. |
 | `upsc -c ups` doesn't list the NAS | Wrong user, password or UPS name on the NAS, or the closet switch isn't passing traffic. Try `nc -vz 192.168.87.151 3493` from another machine. |
 
