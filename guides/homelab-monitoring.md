@@ -183,6 +183,87 @@ About **3 minutes** from failure to full recovery, with no human involved.
 
 > **Known limit:** autoheal has no restart cap. If the VPN is down for a reason a restart can't fix (PIA outage, expired credentials), it keeps restarting every few minutes. Gatus (next section) alerts after a few failures so you know to step in.
 
+### Watch the watcher
+
+**What went wrong (December 2026):** autoheal itself crashed on Dec 5, during the CT 101 memory crunch. Docker's `unless-stopped` policy couldn't bring it back: a crashed container can leave its runtime folder behind in `/run/containerd/…/moby/<container-id>`, and every restart then fails with `failed to create task … file exists`. Nothing noticed. Two days later the VPN pair broke, and with no autoheal it **stayed down for about 2.5 days**. Gatus sent exactly one alert.
+
+Two fixes:
+
+1. **A watchdog in CT 101**, run by cron every 5 minutes. If autoheal isn't running, it starts it. If that's blocked by a stale runtime folder, it removes the folder (only when the old process is gone) and recreates the container, which gets a new ID. You get an ntfy message either way.
+2. **A heartbeat to Gatus.** Every run reports in, so if the watchdog can't restart autoheal, or the watchdog, cron, Docker or the whole LXC stops, Gatus alerts after 15 minutes of silence.
+
+`/usr/local/sbin/autoheal-watchdog` (mode `755`) in CT 101:
+
+```sh
+#!/bin/sh
+# Watchdog for autoheal (the container that restarts unhealthy gluetun/qBittorrent).
+# Runs from cron every 5 minutes inside the Docker LXC (CT 101).
+#  - autoheal not running -> recreate it (clearing a stale containerd task dir if that's what blocks it)
+#    and send an ntfy message.
+#  - Pushes a heartbeat to Gatus either way, so a dead watchdog (or dead LXC) also alerts.
+COMPOSE_DIR=/root/torrent
+GATUS=http://192.168.87.159:8080
+KEY=downloads_docker-self-healing
+TOKEN=$(cat /root/monitoring/heartbeat-token)
+TOPIC=$(cat /root/monitoring/ntfy-topic)
+
+report() { curl -s -m 10 -o /dev/null -X POST -H "Authorization: Bearer $TOKEN" \
+  "$GATUS/api/v1/endpoints/$KEY/external?success=$1&error=$(echo "$2" | sed 's/ /%20/g')"; }
+notify() { curl -s -m 10 -o /dev/null -H "Title: autoheal watchdog" -H "Tags: $2" -d "$1" "https://ntfy.sh/$TOPIC"; }
+running() { [ "$(docker inspect -f '{{.State.Running}}' autoheal 2>/dev/null)" = "true" ]; }
+
+if ! timeout 30 docker info >/dev/null 2>&1; then
+  report false "Docker daemon not responding in CT 101"; exit
+fi
+
+if running; then report true ""; exit; fi
+
+state=$(docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}} {{.State.Error}}' autoheal 2>&1 | cut -c1-200)
+cd "$COMPOSE_DIR" || exit 1
+out=$(docker compose up -d autoheal 2>&1)
+if ! running && echo "$out" | grep -q 'file exists'; then
+  # Stale runtime dir left behind by a crash blocks this container ID; a fresh container gets a new ID.
+  id=$(docker inspect -f '{{.Id}}' autoheal 2>/dev/null)
+  dir=/run/containerd/io.containerd.runtime.v2.task/moby/$id
+  pid=$(cat "$dir/init.pid" 2>/dev/null)
+  if [ -n "$id" ] && [ -d "$dir" ] && ! kill -0 "${pid:-0}" 2>/dev/null; then rm -rf "$dir"; fi
+  out=$(docker compose up -d --force-recreate autoheal 2>&1)
+fi
+sleep 5
+
+if running; then
+  notify "autoheal was down ($state). Watchdog restarted it." "wrench"
+  logger -t autoheal-watchdog "restarted autoheal (was: $state)"
+  report true ""
+else
+  notify "autoheal is down and the watchdog could NOT restart it: $(echo "$out" | tail -1 | cut -c1-200)" "rotating_light"
+  logger -t autoheal-watchdog "restart failed: $out"
+  report false "autoheal down, restart failed"
+fi
+```
+
+```bash
+# In CT 101. Same token and topic as the Proxmox heartbeat (mode 600).
+mkdir -p /root/monitoring
+#   /root/monitoring/heartbeat-token   = HEARTBEAT_TOKEN from /opt/gatus/.env on CT 106
+#   /root/monitoring/ntfy-topic        = your ntfy topic
+echo "*/5 * * * * root /usr/local/sbin/autoheal-watchdog" > /etc/cron.d/autoheal-watchdog
+/usr/local/sbin/autoheal-watchdog
+```
+
+The matching Gatus external endpoint, under `external-endpoints:` (it alerts on the **first** missed or failed report):
+
+```yaml
+  - name: docker self-healing
+    group: downloads
+    token: "${HEARTBEAT_TOKEN}"
+    heartbeat:
+      interval: 15m
+    alerts: [{type: ntfy, failure-threshold: 1, success-threshold: 1, description: "autoheal is down and the CT 101 watchdog could not restart it, or the watchdog stopped reporting"}]
+```
+
+**Test:** `docker stop autoheal`, then run the watchdog by hand. On this stack it was back to `Up (healthy)` within 5 seconds, logged `restarted autoheal (was: exited exit=139)` to `journalctl -t autoheal-watchdog`, and sent the ntfy message.
+
 ---
 
 ## 3. Gatus Monitoring LXC
@@ -234,7 +315,7 @@ TZ=America/New_York
 
 ### Checks
 
-`/opt/gatus/config/config.yaml`: each check alerts after 3 failures in a row and sends an "all clear" after 2 successes.
+`/opt/gatus/config/config.yaml`: each check alerts after 3 failures in a row, **repeats the alert every 6 hours** while it stays down, and sends an "all clear" after 2 successes.
 
 ```yaml
 storage:
@@ -255,6 +336,7 @@ alerting:
       failure-threshold: 3
       success-threshold: 2
       send-on-resolved: true
+      minimum-reminder-interval: 6h   # keep nagging while something stays down
 
 endpoints:
   # --- Media ---
@@ -367,6 +449,8 @@ import sys,json; [print(e['group'], e['name'], e['results'][-1]['success']) for 
 ```
 
 Then add `status.lab.seavy.dev` → `192.168.87.159:8080` in Nginx Proxy Manager, with the wildcard certificate and **Force SSL**. The `*.lab` wildcard DNS and the Tailscale route to NPM already cover it ([Local DNS guide](home-network-local-dns.md)).
+
+> **Why reminders:** a single alert is easy to miss. During the December outage one message arrived at 7:37 PM and nothing followed for 2.5 days. `minimum-reminder-interval` (Gatus 5.x) re-sends the alert while the check is still failing. It can't be lower than `5m`.
 
 > **Every Tailscale member can see the status page.** It shows service names and up/down states only, no secrets. Add an NPM access list if you'd rather keep it to yourself.
 
@@ -662,6 +746,8 @@ ssh -t <nas-user>@192.168.87.165 'sudo docker run -d --name scrutiny-collector -
 |---|---|---|
 | VPN tunnel dies (gluetun unhealthy) | gluetun healthcheck, Gatus "qBittorrent VPN connection" | **Yes**: autoheal restarts gluetun, then qBittorrent |
 | qBittorrent stuck on a dead network | qBittorrent healthcheck | **Yes**: autoheal |
+| autoheal itself stopped (crash, stale runtime dir) | CT 101 watchdog, Gatus "docker self-healing" heartbeat | **Yes**: watchdog restarts it; alert if it can't |
+| Anything still failing hours later | Gatus reminders | No, repeats the alert every 6 h |
 | Jellyfin, Seerr, *arr app down | Gatus | No, alert only |
 | Apps can't reach qBittorrent / root folder missing | Sonarr/Radarr Connect | No, alert only |
 | NAS refusing file opens (UGOS ACL) | Proxmox heartbeat | No, alert only |
@@ -690,6 +776,7 @@ Only the VPN pair restarts automatically, because a restart reliably fixes it an
 |---|---|---|
 | autoheal logs `Cannot connect to the Docker daemon` / 403 | socket-proxy missing `CONTAINERS=1`, `POST=1` or `ALLOW_RESTARTS=1` | Fix the env vars and `docker compose up -d socket-proxy` |
 | qBittorrent never turns healthy | The check can't reach the internet (VPN still connecting) or the Web UI port changed | `docker inspect --format '{{json .State.Health}}' qbittorrent` shows the check's output |
+| autoheal `Exited` and won't start: `failed to create task … mkdir /run/containerd/…/moby/<id>: file exists` | Leftover runtime folder from a crash | The watchdog handles it. By hand: check the PID in that folder's `init.pid` is gone, `rm -rf` the folder, then `docker compose up -d --force-recreate autoheal` |
 | autoheal restarts gluetun every few minutes | The VPN can't connect at all (PIA outage, wrong credentials, no PF servers) | `docker logs gluetun`; check `OPENVPN_USER`, regions and PIA status |
 | Gatus "media files readable" shows no data | Token mismatch or wrong key | Token in `/root/monitoring/heartbeat-token` must equal `HEARTBEAT_TOKEN`; key is `storage_media-files-readable` |
 | Gatus ICMP checks fail | Container lacks raw-socket permission | Keep `cap_add: [NET_RAW]` in Gatus's compose |
