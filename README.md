@@ -99,6 +99,13 @@ Move the NAS and the Proxmox host into a closet on their own UPS, and shut them 
 - **Automatic recovery**: Having the UPS cut its outlets so everything reboots when the power returns.
 - **Monitoring & tests**: Home Assistant NUT integration, a Gatus check, a closet temperature alert, and a pull-the-plug test plan.
 
+### 🍅 [TC002 Pomodoro Timer (AWTRIX NG + Home Assistant)](guides/tc002-pomodoro-timer.md)
+A standalone Berry Pomodoro timer for the Ulanzi TC002 (`52×16`) with rotary knob controls, chimes, and two-way Home Assistant MQTT integration.
+- **Native Berry script**: [`scripts/awtrix-tc002-pomodoro.be`](scripts/awtrix-tc002-pomodoro.be) with tomato/coffee pixel art, cycle dots, progress bar, and Web UI `@config` settings.
+- **Tactile controls**: Short-press to start/pause, long-press to reset, turn to adjust minutes, with optional screen-lock while active.
+- **Home Assistant MQTT Discovery**: Auto-creates state/remaining/completed sensors and start/skip/reset buttons with zero YAML.
+- **Automations**: Example HA YAML to sync desk lights (green during work, yellow during breaks, off when idle).
+
 ---
 
 ## 🧪 Projects
@@ -126,8 +133,10 @@ An AWTRIX NG app that shows today's soccer scores from the leagues you follow, a
 │   ├── homelab-monitoring.md      # Gatus + autoheal + ntfy monitoring and self-healing
 │   ├── claude-code-remote-lxc.md  # Always-on Claude Code (Remote Control) in a Proxmox LXC
 │   ├── desk-cable-management.md   # Under-desk UPS and cable routing
-│   └── closet-ups-nut.md          # Closet UPS + NUT ordered shutdown for the NAS and Proxmox
+│   ├── closet-ups-nut.md          # Closet UPS + NUT ordered shutdown for the NAS and Proxmox
+│   └── tc002-pomodoro-timer.md    # Ulanzi TC002 Pomodoro timer (AWTRIX NG Berry + HA MQTT)
 ├── scripts/
-│   └── claude-lxc-setup.sh     # Creates the always-on Claude Code LXC (run on the Proxmox host)
+│   ├── claude-lxc-setup.sh     # Creates the always-on Claude Code LXC (run on the Proxmox host)
+│   └── awtrix-tc002-pomodoro.be # AWTRIX NG Berry Pomodoro app for Ulanzi TC002 with HA MQTT sync
 └── prompts/                    # Experiment prompt archives
 ```

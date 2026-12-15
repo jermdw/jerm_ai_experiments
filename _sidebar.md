@@ -10,6 +10,7 @@
   * [Always-On Claude Code (Proxmox LXC)](guides/claude-code-remote-lxc.md)
   * [Desk Cable Management](guides/desk-cable-management.md)
   * [Closet UPS & Safe Shutdown (NUT)](guides/closet-ups-nut.md)
+  * [TC002 Pomodoro Timer (AWTRIX NG + HA)](guides/tc002-pomodoro-timer.md)
 
 * **Projects**
   * [Matchday: TC002 Score Ticker](https://github.com/jermdw/matchday)
