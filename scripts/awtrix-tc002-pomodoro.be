@@ -1,6 +1,7 @@
 # @name Pomodoro
-# @desc Pomodoro timer with TC002 knob controls and Home Assistant MQTT sync
-# @version 1.0
+# @desc Pomodoro timer with TC002 knob controls, Session app sync, and Home Assistant MQTT
+# @version 1.2
+# @config session_sync bool "Sync with Session app" default=true
 # @config work_min number "Work (min)" default=25 min=1 max=90 unit=min
 # @config short_min number "Short break (min)" default=5 min=1 max=30 unit=min
 # @config long_min number "Long break (min)" default=15 min=1 max=60 unit=min
@@ -13,6 +14,7 @@
 import json
 
 class Pomodoro
+  var session_sync
   var work_min, short_min, long_min, cycles
   var auto_next, lock_screen, play_sound, mqtt_base
 
@@ -28,10 +30,13 @@ class Pomodoro
   var mqtt_tick      # counter for periodic remaining-time MQTT updates
   var knob_down      # knob press tracking
   var knob_long      # knob long-press tracking
-  var time_str       # cached "MM:SS"
+  var time_str       # cached "MM:SS" or "+MM:SS"
   var label_str      # cached phase label
+  var custom_label   # optional label from Session app (intent/project)
+  var overtime       # true when Session has counted past 00:00
 
   def init()
+    self.session_sync = store.get("session_sync")
     self.work_min = int(store.get("work_min"))
     self.short_min = int(store.get("short_min"))
     self.long_min = int(store.get("long_min"))
@@ -55,20 +60,27 @@ class Pomodoro
     self.mqtt_tick = 0
     self.knob_down = false
     self.knob_long = false
+    self.custom_label = ""
+    self.overtime = false
     self.update_labels()
   end
 
   def setup()
     mqtt.subscribe(self.mqtt_base + "/cmd", / t, p -> self.on_cmd(p))
+    mqtt.subscribe(self.mqtt_base + "/sync", / t, p -> self.on_sync(p))
     mqtt.subscribe("homeassistant/status", / t, p -> self.on_ha_status(p))
     self.publish_discovery()
-    self.publish_state()
+    if !self.session_sync
+      self.publish_state()
+    end
   end
 
   def on_ha_status(payload)
     if payload == "online"
       self.publish_discovery()
-      self.publish_state()
+      if !self.session_sync
+        self.publish_state()
+      end
     end
   end
 
@@ -150,6 +162,72 @@ class Pomodoro
     }))
   end
 
+  def on_sync(payload)
+    if !self.session_sync || payload == nil
+      return
+    end
+    var data = json.load(payload)
+    if !isinstance(data, map)
+      return
+    end
+
+    var prev_state = self.state
+    var prev_phase = self.phase
+    var prev_overtime = self.overtime
+
+    var new_state = data.find("state")
+    var new_phase = data.find("phase")
+    var new_rem = data.find("remaining_sec")
+    var new_tot = data.find("total_sec")
+    var new_lbl = data.find("label")
+    var new_ot = data.find("overtime")
+
+    if new_state != nil self.state = str(new_state) end
+    if new_phase != nil self.phase = str(new_phase) end
+    if new_tot != nil self.total_sec = int(new_tot) end
+    if new_rem != nil self.remaining_sec = int(new_rem) end
+    if new_lbl != nil
+      self.custom_label = str(new_lbl)
+    else
+      self.custom_label = ""
+    end
+    self.overtime = (new_ot == true) || (self.remaining_sec < 0)
+
+    self.last_ms = now_ms()
+    self.acc_ms = 0
+
+    # Chime when entering overtime (session_end / rest_end)
+    if self.overtime && !prev_overtime && self.play_sound
+      if self.phase == "work"
+        sound.play({"rtttl": "break:d=8,o=5,b=160:c,e,g,4c6"})
+      else
+        sound.play({"rtttl": "work:d=8,o=5,b=160:g,4c6"})
+      end
+    end
+
+    # Track completed sessions when transitioning from work to break
+    if prev_phase == "work" && (self.phase == "short_break" || self.phase == "long_break")
+      self.completed += 1
+      mqtt.publish(self.mqtt_base + "/completed", str(self.completed))
+      if !prev_overtime && self.play_sound
+        sound.play({"rtttl": "break:d=8,o=5,b=160:c,e,g,4c6"})
+      end
+    elif (prev_phase == "short_break" || prev_phase == "long_break") && self.phase == "work" && self.state == "work"
+      if !prev_overtime && self.play_sound
+        sound.play({"rtttl": "work:d=8,o=5,b=160:g,4c6"})
+      end
+    end
+
+    # Focus/unlock screen on transitions
+    if (self.state == "work" || self.state == "short_break" || self.state == "long_break") && prev_state == "idle"
+      self.focus_if_needed()
+    elif self.state == "idle" && prev_state != "idle"
+      rotation.resume()
+    end
+
+    self.update_labels()
+  end
+
   def phase_duration(p)
     if p == "work"
       return self.work_min * 60
@@ -161,14 +239,23 @@ class Pomodoro
   end
 
   def update_labels()
-    var mins = int(self.remaining_sec / 60)
-    var secs = int(self.remaining_sec) % 60
-    self.time_str = format("%02d:%02d", mins, secs)
+    if self.remaining_sec < 0
+      var over = -self.remaining_sec
+      var mins = int(over / 60)
+      var secs = int(over) % 60
+      self.time_str = format("+%02d:%02d", mins, secs)
+    else
+      var mins = int(self.remaining_sec / 60)
+      var secs = int(self.remaining_sec) % 60
+      self.time_str = format("%02d:%02d", mins, secs)
+    end
 
     if self.state == "idle"
       self.label_str = "READY"
     elif self.state == "paused"
       self.label_str = "PAUSE"
+    elif self.session_sync && self.custom_label != ""
+      self.label_str = self.custom_label
     elif self.phase == "work"
       self.label_str = "WORK"
     elif self.phase == "short_break"
@@ -264,7 +351,10 @@ class Pomodoro
   end
 
   def on_cmd(payload)
-    if payload == nil return end
+    # In session_sync mode, the Mac bridge handles <base>/cmd directly
+    if self.session_sync || payload == nil
+      return
+    end
     if payload == "start"
       self.start()
     elif payload == "pause"
@@ -295,6 +385,10 @@ class Pomodoro
     self.publish_state()
   end
 
+  def send_session_cmd(cmd)
+    mqtt.publish(self.mqtt_base + "/session_cmd", cmd)
+  end
+
   def on_knob(event)
     if event == "press"
       self.knob_down = true
@@ -302,28 +396,53 @@ class Pomodoro
       return true
     elif event == "long"
       self.knob_long = true
-      self.reset()
+      if self.session_sync
+        self.send_session_cmd("abandon")
+      else
+        self.reset()
+      end
       return true
     elif event == "release"
       if self.knob_down && !self.knob_long
-        self.toggle()
+        if self.session_sync
+          self.send_session_cmd("toggle")
+        else
+          self.toggle()
+        end
       end
       self.knob_down = false
       self.knob_long = false
       return true
     elif event == "left"
-      self.adjust_minutes(-1)
-      return true
+      if !self.session_sync
+        self.adjust_minutes(-1)
+        return true
+      end
+      return false
     elif event == "right"
-      self.adjust_minutes(1)
-      return true
+      if !self.session_sync
+        self.adjust_minutes(1)
+        return true
+      end
+      return false
     end
     return false
   end
 
   def on_button(btn)
     if btn == "select"
-      self.toggle()
+      if self.session_sync
+        self.send_session_cmd("toggle")
+      else
+        self.toggle()
+      end
+      return true
+    elif btn == "right" && (self.state == "work" || self.state == "short_break" || self.state == "long_break")
+      if self.session_sync
+        self.send_session_cmd("finish")
+      else
+        self.adjust_minutes(5)
+      end
       return true
     end
     return false
@@ -332,7 +451,9 @@ class Pomodoro
   def loop()
     if !self.disc_sent
       self.publish_discovery()
-      self.publish_state()
+      if !self.session_sync
+        self.publish_state()
+      end
     end
 
     var t = now_ms()
@@ -346,20 +467,37 @@ class Pomodoro
       self.acc_ms += dt
       while self.acc_ms >= 1000
         self.acc_ms -= 1000
-        if self.remaining_sec > 0
+        if self.session_sync
+          var was_positive = self.remaining_sec > 0
           self.remaining_sec -= 1
-        end
-        if self.remaining_sec <= 0
-          self.advance_phase(true)
-          break
+          if self.remaining_sec < 0
+            self.overtime = true
+          end
+          if was_positive && self.remaining_sec <= 0 && self.play_sound
+            if self.phase == "work"
+              sound.play({"rtttl": "break:d=8,o=5,b=160:c,e,g,4c6"})
+            else
+              sound.play({"rtttl": "work:d=8,o=5,b=160:g,4c6"})
+            end
+          end
+        else
+          if self.remaining_sec > 0
+            self.remaining_sec -= 1
+          end
+          if self.remaining_sec <= 0
+            self.advance_phase(true)
+            break
+          end
         end
       end
       self.update_labels()
 
-      self.mqtt_tick += 1
-      if self.mqtt_tick >= 15
-        self.mqtt_tick = 0
-        mqtt.publish(self.mqtt_base + "/remaining", self.time_str)
+      if !self.session_sync
+        self.mqtt_tick += 1
+        if self.mqtt_tick >= 15
+          self.mqtt_tick = 0
+          mqtt.publish(self.mqtt_base + "/remaining", self.time_str)
+        end
       end
     end
   end
@@ -372,6 +510,12 @@ class Pomodoro
         return 0xFFAA00
       else
         return 0x664400
+      end
+    elif self.overtime || self.remaining_sec < 0
+      if self.phase == "work"
+        return 0xFF6600
+      else
+        return 0xFFAA00
       end
     elif self.phase == "work"
       return 0x00FF55
@@ -428,7 +572,7 @@ class Pomodoro
     # Countdown MM:SS on top right
     text(15, 6, self.time_str, col)
 
-    # Phase label on bottom right
+    # Phase / Session label on bottom right
     var lbl_col = 0x888888
     if self.state == "work"
       lbl_col = 0x00AA44
@@ -459,6 +603,7 @@ class Pomodoro
     if self.total_sec > 0
       var elapsed = self.total_sec - self.remaining_sec
       var bar_w = int((elapsed * w) / self.total_sec)
+      if bar_w > w bar_w = w end
       if bar_w > 0
         rect_fill(0, 15, bar_w, 1, col)
       end

@@ -1,19 +1,22 @@
-# Ulanzi TC002 Pomodoro Timer (AWTRIX NG + Home Assistant)
+# Ulanzi TC002 Pomodoro Timer (AWTRIX NG + Session + Home Assistant)
 
-A standalone Berry Pomodoro timer running natively on an **Ulanzi TC002** (`52×16` pixel clock) with **official AWTRIX NG** firmware, paired with two-way **Home Assistant MQTT** integration so desk lights, dashboards, and other automations stay in sync with your work and break sessions.
+A Pomodoro timer for an **Ulanzi TC002** (`52×16` pixel clock) running **official AWTRIX NG** firmware, with two-way **Session (`stayinsession.com`)** sync on macOS and **Home Assistant MQTT** integration so desk lights, dashboards, and other automations stay in sync with your work and break sessions.
 
-- **Script source:** [`scripts/awtrix-tc002-pomodoro.be`](../scripts/awtrix-tc002-pomodoro.be)
+- **TC002 Berry app:** [`scripts/awtrix-tc002-pomodoro.be`](../scripts/awtrix-tc002-pomodoro.be)
+- **macOS Session ↔ MQTT bridge:** [`scripts/session-awtrix-bridge.py`](../scripts/session-awtrix-bridge.py)
 - **Firmware:** Official [Blueforcer/awtrix-ng](https://github.com/Blueforcer/awtrix-ng) (`v1.3.0+`)
 
 ---
 
-## Why Hybrid (On-Device Berry + MQTT)?
+## Architecture
 
-| Approach | Pros | Cons |
-| --- | --- | --- |
-| **Hybrid: Native Berry + MQTT *(used here)*** | Full `52×16` custom pixel art & progress bar, tactile rotary knob controls, built-in speaker chimes, works even if HA restarts, auto-discovers into HA via MQTT | One Berry script to deploy to the clock |
-| Pure Home Assistant (Helpers + MQTT push) | All logic lives in HA UI/YAML | Clunky knob controls, less visual polish, chatty 1-second MQTT updates |
-| Node-RED Flow | Visual state machine | Extra moving part not needed when AWTRIX NG + HA already talk MQTT |
+The Berry app supports two modes via the **`Sync with Session app`** toggle in the TC002 Web UI:
+
+1. **Session Sync Mode *(default)***:
+   - **Session → MQTT → TC002 & Home Assistant:** `scripts/session-awtrix-bridge.py` runs as a macOS `launchd` LaunchAgent, watching Session's live `RunningSession` JSON inside its Group Container plist (`98JSB2MQB3.group.com.philipyoungg.translucent.plist`). Whenever a session starts, pauses, resumes, enters overtime (`session_end` / `rest_end`), switches to a break, or stops, it publishes retained state and countdown sync payloads to MQTT.
+   - **TC002 / HA → MQTT → Session:** Physical knob/button presses on the TC002 (or button presses in Home Assistant) publish to `pomodoro/session_cmd` or `pomodoro/cmd`, which the bridge translates into background `session:///` URL calls (`open -g`).
+2. **Standalone Mode** *(toggle `Sync with Session app` off)*:
+   - The TC002 runs the full Pomodoro state machine locally with zero external dependencies, while still publishing state to Home Assistant over MQTT.
 
 ---
 
@@ -32,7 +35,7 @@ A standalone Berry Pomodoro timer running natively on an **Ulanzi TC002** (`52×
 
 ---
 
-## Deploying & Updating the Script
+## Deploying & Updating the TC002 Script
 
 ### Option A: Deploy via HTTP API (`curl`)
 From the root of this repo, upload (or update) the script directly on the clock:
@@ -55,36 +58,118 @@ Expected response:
 
 ---
 
+## Setting Up the macOS Session Bridge
+
+### 1. Create the local MQTT config (`chmod 600`)
+Store your broker credentials outside the git repo at `~/.config/session-awtrix-bridge/config.json`:
+
+```sh
+mkdir -p ~/.config/session-awtrix-bridge
+cat << 'EOF' > ~/.config/session-awtrix-bridge/config.json
+{
+  "mqtt_host": "192.168.87.148",
+  "mqtt_port": 1883,
+  "mqtt_username": "YOUR_MQTT_USER",
+  "mqtt_password": "YOUR_MQTT_PASSWORD",
+  "mqtt_base": "pomodoro"
+}
+EOF
+chmod 600 ~/.config/session-awtrix-bridge/config.json
+```
+
+### 2. Install `paho-mqtt` in a dedicated venv (Homebrew Python 3.15)
+```sh
+PY315="$(brew --prefix python@3.15)/bin/python3.15"
+"$PY315" -m venv ~/.local/share/session-awtrix-bridge/venv
+~/.local/share/session-awtrix-bridge/venv/bin/pip install paho-mqtt
+```
+
+### 3. Grant Full Disk Access to `Python.app`
+macOS protects `~/Library/Group Containers/` from background LaunchAgents unless the executable has Full Disk Access:
+1. Open **System Settings → Privacy & Security → Full Disk Access**.
+2. Click **`+`**, press **`Cmd + Shift + G`**, and add:
+   ```text
+   /opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/Resources/Python.app
+   ```
+   *(Adjust the minor version path if Homebrew upgrades `python@3.15`.)*
+3. Toggle it **On**.
+
+### 4. Install & load the `launchd` LaunchAgent
+Save `~/Library/LaunchAgents/com.jermdw.session-awtrix-bridge.plist` pointing directly at `Python.app/Contents/MacOS/Python` (so macOS TCC matches the Full Disk Access entry) with `PYTHONPATH` set to the venv's `site-packages`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.jermdw.session-awtrix-bridge</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python</string>
+        <string>/Users/jermdw/git/jerm_ai_experiments/scripts/session-awtrix-bridge.py</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PYTHONPATH</key>
+        <string>/Users/jermdw/.local/share/session-awtrix-bridge/venv/lib/python3.15/site-packages</string>
+    </dict>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/Users/jermdw/Library/Logs/session-awtrix-bridge.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/jermdw/Library/Logs/session-awtrix-bridge.log</string>
+</dict>
+</plist>
+```
+
+Load (or restart) the agent and check logs:
+```sh
+launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.jermdw.session-awtrix-bridge.plist 2>/dev/null || true
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.jermdw.session-awtrix-bridge.plist
+tail -f ~/Library/Logs/session-awtrix-bridge.log
+```
+
+---
+
 ## Controls & Display
 
 ### Display Layout (`52×16`)
 - **Left (`11×11`):** Pixel-art **tomato** during Work/Ready/Paused; animated steaming **coffee cup** during Short/Long Break.
-- **Top right:** `MM:SS` countdown colored by state:
+- **Top right:** Countdown `MM:SS` (or `+MM:SS` when Session continues running past `00:00` in overtime), colored by state:
   - **Work:** Green (`#00FF55`)
+  - **Work Overtime (`session_end`):** Orange (`#FF6600`)
   - **Short / Long Break:** Yellow (`#FFCC00`)
+  - **Break Overtime (`rest_end`):** Amber (`#FFAA00`)
   - **Paused:** Blinking amber
   - **Ready (Idle):** Soft white
-- **Bottom right:** Phase label (`WORK`, `BREAK`, `LONG`, `PAUSE`, `READY`) + up to 4 cycle-progress dots.
-- **Bottom edge (`y = 15`):** Full-width `52px` progress bar.
+- **Bottom right:** Session intent/project label (or `WORK` / `BREAK` / `LONG` / `PAUSE` / `READY`) + up to 4 cycle-progress dots.
+- **Bottom edge (`y = 15`):** Full-width `52px` progress bar (stays at 100% during overtime).
 
-### Rotary Knob Controls *(while Pomodoro is on screen)*
-| Input | Action |
-| --- | --- |
-| **Short press** (or `select`) | Start / Pause / Resume |
-| **Long press** | Reset back to `READY` and resume normal clock rotation |
-| **Turn left / right** | Subtract / add 1 minute (clamped between 1 and 90 min) |
+### Rotary Knob & Button Controls *(while Pomodoro is on screen)*
+| Input | Session Sync Mode (`session_sync = true`) | Standalone Mode (`session_sync = false`) |
+| --- | --- | --- |
+| **Knob short press** (or `select`) | Start previous / Pause / Resume Session | Start / Pause / Resume |
+| **Knob long press** | Abandon / Stop working in Session | Reset to `READY` & resume rotation |
+| **Knob turn left / right** | Default AWTRIX behavior (volume/brightness) | Subtract / add 1 minute (`1–90` min) |
+| **`+` (`right`) button** *(while active)* | Finish current Session phase (`session:///finish`) | Adds **5 minutes** to active session |
+| **`+` (`right`) button** *(when idle/paused)* | Switches to next app | Switches to next app |
 
 ### Configurable Settings (Web UI)
 Open `http://<CLOCK_IP>` → **Apps** → **Pomodoro** → **⚙** to adjust settings without editing code:
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| **Work (min)** | `25` | Work session duration (`1–90`) |
-| **Short break (min)** | `5` | Short break duration (`1–30`) |
-| **Long break (min)** | `15` | Long break duration (`1–60`) |
+| **Sync with Session app** | `true` | Mirror Session via MQTT and forward knob/button presses to `session:///` |
+| **Work (min)** | `25` | Standalone work session duration (`1–90`) |
+| **Short break (min)** | `5` | Standalone short break duration (`1–30`) |
+| **Long break (min)** | `15` | Standalone long break duration (`1–60`) |
 | **Cycles before long break** | `4` | Work sessions before a long break (`2–8`) |
-| **Auto-start next phase** | `false` | Automatically start the next work/break phase when a timer ends |
-| **Keep on screen while running** | `true` | Uses `rotation.show()` + `rotation.pause()` while active, and `rotation.resume()` on reset |
+| **Auto-start next phase** | `false` | Standalone: automatically start next phase when timer ends |
+| **Keep on screen while running** | `true` | Uses `rotation.show()` + `rotation.pause()` while active, and `rotation.resume()` on idle |
 | **Play chime on transition** | `true` | Plays an RTTTL chime on the TC002 speaker when a work/break phase finishes |
 | **MQTT base topic** | `pomodoro` | Base MQTT topic prefix for state and commands |
 
@@ -93,25 +178,26 @@ Open `http://<CLOCK_IP>` → **Apps** → **Pomodoro** → **⚙** to adjust set
 ## Home Assistant Integration
 
 ### Auto-Discovered Entities
-On boot (and whenever Home Assistant publishes `online` to `homeassistant/status`), the script publishes HA MQTT Discovery configs. A **TC002 Pomodoro** device appears under **Settings → Devices & services → MQTT** with:
+On boot (and whenever Home Assistant publishes `online` to `homeassistant/status`), the Berry script publishes HA MQTT Discovery configs. A **TC002 Pomodoro** device appears under **Settings → Devices & services → MQTT** with:
 
 - `sensor.tc002_pomodoro_state` — `idle`, `work`, `short_break`, `long_break`, `paused`
-- `sensor.tc002_pomodoro_remaining` — `MM:SS` (updated on state changes and every 15 seconds while running)
+- `sensor.tc002_pomodoro_remaining` — `MM:SS` or `+MM:SS` (updated on state changes and every 15 seconds while running)
 - `sensor.tc002_pomodoro_completed` — Completed work sessions count
 - `button.tc002_pomodoro_start_pause` — Toggles Start / Pause
-- `button.tc002_pomodoro_skip_phase` — Skips to the next phase
-- `button.tc002_pomodoro_reset` — Resets to `idle`
+- `button.tc002_pomodoro_skip_phase` — Skips / finishes the current phase
+- `button.tc002_pomodoro_reset` — Resets / abandons the session
 
 ### MQTT Topic Reference
 Assuming the default base topic (`pomodoro`):
 
 | Topic | Direction | Payload |
 | --- | --- | --- |
-| `pomodoro/state` | Publish | `idle` \| `work` \| `short_break` \| `long_break` \| `paused` |
-| `pomodoro/remaining` | Publish | `MM:SS` string (e.g., `24:45`) |
-| `pomodoro/completed` | Publish | Integer string (e.g., `2`) |
-| `pomodoro/json` | Publish | JSON object with `state`, `phase`, `remaining`, `remaining_sec`, `total_sec`, `completed` |
-| `pomodoro/cmd` | Subscribe | `start`, `pause`, `toggle`, `skip`, `reset`, `work`, `short_break`, `long_break` |
+| `pomodoro/state` | Bridge/Clock → HA | `idle` \| `work` \| `short_break` \| `long_break` \| `paused` |
+| `pomodoro/remaining` | Bridge/Clock → HA | `MM:SS` or `+MM:SS` (e.g., `24:45`, `+01:12`) |
+| `pomodoro/completed` | Clock → HA | Integer string (e.g., `2`) |
+| `pomodoro/sync` | Bridge → Clock | JSON with `source`, `raw_state`, `state`, `phase`, `overtime`, `remaining_sec`, `total_sec`, `label` |
+| `pomodoro/session_cmd` | Clock → Bridge | `toggle`, `finish`, `abandon` |
+| `pomodoro/cmd` | HA → Bridge/Clock | `start`, `pause`, `toggle`, `skip`/`finish`, `reset`/`abandon`, `break` |
 
 ### Desk Light Automation (Green = Work, Yellow = Break)
 Create an automation in Home Assistant (**Settings → Automations & scenes → Create automation → Edit in YAML**) and swap `light.your_desk_light` for your light's entity ID:
@@ -162,13 +248,17 @@ actions:
 
 ## Troubleshooting
 
-- **Check script health / runtime errors:**
+- **Check TC002 script health / runtime errors:**
   ```sh
   curl -s http://<CLOCK_IP>/api/v1/apps | python3 -m json.tool
   ```
   Look for the `pomodoro` entry and confirm `"error": null`.
+- **Check macOS Session bridge logs:**
+  ```sh
+  tail -n 30 ~/Library/Logs/session-awtrix-bridge.log
+  ```
+- **`Operation not permitted` reading Session plist:**
+  - Verify `Python.app` is enabled under **System Settings → Privacy & Security → Full Disk Access** and that the LaunchAgent plist points to the exact `Python.app/Contents/MacOS/Python` path (especially after a `brew upgrade python@3.15`).
 - **Entities didn't appear in Home Assistant:**
   - Verify MQTT is enabled on the TC002 (`System → MQTT`) and that HA's MQTT integration is connected to the same broker.
   - Re-save the script in the TC002 Web UI (or re-run the `curl -X PUT` upload) to re-publish discovery payloads.
-- **Clock stays stuck on Pomodoro after you're done:**
-  - Long-press the rotary knob (or press the **Reset** button in HA) to return to `idle` and call `rotation.resume()`.
