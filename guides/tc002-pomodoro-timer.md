@@ -155,7 +155,7 @@ tail -f ~/Library/Logs/session-awtrix-bridge.log
 | **Knob short press** (or `select`) | Start previous / Pause / Resume Session | Start / Pause / Resume |
 | **Knob long press** | Abandon / Stop working in Session | Reset to `READY` & resume rotation |
 | **Knob turn left / right** | Default AWTRIX behavior (volume/brightness) | Subtract / add 1 minute (`1–90` min) |
-| **`+` (`right`) button** *(while active)* | Finish current Session phase (`session:///finish`) | Adds **5 minutes** to active session |
+| **`+` (`right`) button** *(while active)* | Finish work & start break (`session:///finish` → `session:///break`), or finish break | Adds **5 minutes** to active session |
 | **`+` (`right`) button** *(when idle/paused)* | Switches to next app | Switches to next app |
 
 ### Configurable Settings (Web UI)

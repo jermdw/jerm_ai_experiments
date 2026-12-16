@@ -250,7 +250,11 @@ def main():
         elif cmd == "pause":
             open_session_url("session:///pause")
         elif cmd in ("finish", "skip"):
+            phase = current_state.get("phase", "work")
             open_session_url("session:///finish")
+            if st != "idle" and phase == "work":
+                time.sleep(0.5)
+                open_session_url("session:///break")
         elif cmd in ("break", "short_break", "long_break"):
             open_session_url("session:///break")
         elif cmd in ("reset", "abandon", "stop"):
