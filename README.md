@@ -105,6 +105,14 @@ A Pomodoro timer for the Ulanzi TC002 (`52×16`) with two-way macOS **Session (`
 - **macOS Session bridge**: [`scripts/session-awtrix-bridge.py`](scripts/session-awtrix-bridge.py) watches Session's live `RunningSession` plist over `launchd`, publishes retained state to MQTT, and translates TC002/HA commands into background `session:///` URLs.
 - **Home Assistant MQTT Discovery**: Auto-creates state/remaining/completed sensors and start/skip/reset buttons with zero YAML, plus desk-light automation YAML.
 
+### 🖼️ [Family Dashboard on a Photo Frame (Pastigio FRAME156 + photo-frame-dashboard)](guides/family-dashboard-photo-frame.md)
+Turn a 15.6" Frameo photo frame into a wall dashboard that boots straight into a page hosted in the homelab.
+- **Frame takeover**: Frameo's built-in ADB toggle, the shipped root `su`, a verified read-only eMMC backup, and disabling Frameo and the vendor OTA app (all undoable).
+- **Kiosk**: Wes Bos's Home HQ WebView app as the Home screen, with the two-finger escape menu checked before anything is locked down.
+- **Hosting**: The dashboard built in a throwaway Node container and served by nginx on the Docker LXC at `family.lab.seavy.dev` through NPM and the wildcard cert.
+- **Security & undo**: Closing Wi-Fi ADB, why the no-prompt root matters, and an undo table.
+- **Real data roadmap**: Google Calendar, Open-Meteo weather and Home Assistant in place of the mock family.
+
 ---
 
 ## 🧪 Projects
@@ -133,7 +141,8 @@ An AWTRIX NG app that shows today's soccer scores from the leagues you follow, a
 │   ├── claude-code-remote-lxc.md  # Always-on Claude Code (Remote Control) in a Proxmox LXC
 │   ├── desk-cable-management.md   # Under-desk UPS and cable routing
 │   ├── closet-ups-nut.md          # Closet UPS + NUT ordered shutdown for the NAS and Proxmox
-│   └── tc002-pomodoro-timer.md    # Ulanzi TC002 Pomodoro timer (AWTRIX NG Berry + HA MQTT)
+│   ├── tc002-pomodoro-timer.md    # Ulanzi TC002 Pomodoro timer (AWTRIX NG Berry + HA MQTT)
+│   └── family-dashboard-photo-frame.md # Pastigio FRAME156 photo frame as a family dashboard kiosk
 ├── scripts/
 │   ├── claude-lxc-setup.sh      # Creates the always-on Claude Code LXC (run on the Proxmox host)
 │   ├── awtrix-tc002-pomodoro.be # AWTRIX NG Berry Pomodoro app for Ulanzi TC002 with Session/HA MQTT sync
