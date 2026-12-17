@@ -106,12 +106,11 @@ A Pomodoro timer for the Ulanzi TC002 (`52×16`) with two-way macOS **Session (`
 - **Home Assistant MQTT Discovery**: Auto-creates state/remaining/completed sensors and start/skip/reset buttons with zero YAML, plus desk-light automation YAML.
 
 ### 🖼️ [Family Dashboard on a Photo Frame (Pastigio FRAME156 + photo-frame-dashboard)](guides/family-dashboard-photo-frame.md)
-Turn a 15.6" Frameo photo frame into a wall dashboard that boots straight into a page hosted in the homelab.
+Turn a 15.6" Frameo photo frame into a family wall dashboard with live calendars, weather, chores, shopping and home controls.
 - **Frame takeover**: Frameo's built-in ADB toggle, the shipped root `su`, a verified read-only eMMC backup, and disabling Frameo and the vendor OTA app (all undoable).
 - **Kiosk**: Wes Bos's Home HQ WebView app as the Home screen, with the two-finger escape menu checked before anything is locked down.
-- **Hosting**: The dashboard built in a throwaway Node container and served by nginx on the Docker LXC at `family.lab.seavy.dev` through NPM and the wildcard cert.
+- **Live data server**: [`projects/family-dashboard`](projects/family-dashboard/) serves the dashboard at `family.lab.seavy.dev` with Google Calendar (secret iCal), Open-Meteo weather, Home Assistant presence and controls, chores and shopping on HA to-do lists, and NAS photos. Tokens stay on the server.
 - **Security & undo**: Closing Wi-Fi ADB, why the no-prompt root matters, and an undo table.
-- **Real data roadmap**: Google Calendar, Open-Meteo weather and Home Assistant in place of the mock family.
 
 ---
 
@@ -143,6 +142,8 @@ An AWTRIX NG app that shows today's soccer scores from the leagues you follow, a
 │   ├── closet-ups-nut.md          # Closet UPS + NUT ordered shutdown for the NAS and Proxmox
 │   ├── tc002-pomodoro-timer.md    # Ulanzi TC002 Pomodoro timer (AWTRIX NG Berry + HA MQTT)
 │   └── family-dashboard-photo-frame.md # Pastigio FRAME156 photo frame as a family dashboard kiosk
+├── projects/
+│   └── family-dashboard/        # Live-data server for the photo-frame dashboard (Docker)
 ├── scripts/
 │   ├── claude-lxc-setup.sh      # Creates the always-on Claude Code LXC (run on the Proxmox host)
 │   ├── awtrix-tc002-pomodoro.be # AWTRIX NG Berry Pomodoro app for Ulanzi TC002 with Session/HA MQTT sync

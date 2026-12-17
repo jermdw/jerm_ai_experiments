@@ -1,0 +1,19 @@
+{
+  "name": "family-dashboard-api",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Serves the photo-frame dashboard with live Google Calendar, Open-Meteo and Home Assistant data.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "exif-reader": "^2.0.2",
+    "node-ical": "^0.27.7",
+    "sharp": "^0.34.5"
+  }
+}

@@ -1,0 +1,17 @@
+services:
+  family-dashboard:
+    build: .
+    image: family-dashboard:local
+    container_name: family-dashboard
+    restart: unless-stopped
+    ports:
+      - "8095:8080"
+    environment:
+      - TZ=America/New_York
+    env_file: .env            # HA_TOKEN (and optionally HA_URL)
+    volumes:
+      - ./config.json:/config/config.json:ro
+      - ./data:/data          # stars, chore history, resized-photo cache
+      # Photos for the slideshow (optional). The NAS share is already mounted on the
+      # Proxmox host at /mnt/media; bind a photos folder into the Docker LXC first.
+      # - /mnt/photos/family-frame:/photos:ro

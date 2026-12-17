@@ -16,12 +16,20 @@ The upstream repo is a big collection of notes on taking over cheap Android fram
         └─ https://family.lab.seavy.dev
              ├─ AdGuard: *.lab.seavy.dev → Nginx Proxy Manager
              └─ NPM (wildcard Let's Encrypt cert) → Docker LXC 192.168.87.206:8095
-                  └─ nginx container serving the built dashboard (dashboard/dist)
+                  └─ family-dashboard container (projects/family-dashboard)
+                       ├─ the upstream dashboard, plus a live-data layer
+                       └─ a small API that holds the secrets and reads:
+                            ├─ Google Calendar (each person's secret iCal address)
+                            ├─ Open-Meteo weather for Senoia (no key)
+                            ├─ Home Assistant: presence, lights, locks, garage, thermostat,
+                            │   speaker, cameras, scenes, chore and shopping to-do lists
+                            └─ a photos folder (optional, e.g. from the NAS)
 ```
 
 - The frame boots straight into the dashboard. Frameo and the vendor's OTA updater are disabled (not deleted).
-- The dashboard is a static Vite site you build and host yourself, so changing it never needs a rebuild of the Android app.
-- **The stock dashboard uses mock data** (a made-up family, calendar, chores and shopping list). Part 8 covers swapping in your own data.
+- Taps on the frame go back to Home Assistant: lights, locks, the garage, the thermostat, scenes, ticking off chores and the shopping list.
+- The frame only ever talks to `family.lab.seavy.dev`. The Home Assistant token and the calendar addresses stay in the container, which matters on a frame where any app can get root.
+- Changing what the dashboard shows means editing `config.json` and restarting the container. The Android app never needs a rebuild.
 
 ## Hardware facts that matter
 
@@ -143,51 +151,55 @@ Restoring it would need Rockchip loader mode and `rkdeveloptool`, which nobody u
 
 ---
 
-## Part 5: Host the dashboard in the homelab
+## Part 5: Run the family dashboard server
 
-Do this on the **Docker LXC (CT 101, 192.168.87.206)**. Port `8095` is used below; check it is free with `docker ps` and pick another if not.
+The server lives in this repo at [`projects/family-dashboard/`](https://github.com/jermdw/jerm_ai_experiments/tree/main/projects/family-dashboard). It builds Wes Bos's dashboard from a pinned upstream commit, adds the live-data layer, and serves both from one container. Do this on the **Docker LXC (CT 101, 192.168.87.206)**. Port `8095` is used below; check it is free with `docker ps` and pick another if not.
 
-1. Build the site (Node runs in a throwaway container, so nothing is installed on the LXC):
+### 5a. Get the code and make the config
 
-   ```bash
-   mkdir -p /opt/family-dashboard && cd /opt/family-dashboard
-   git clone https://github.com/wesbos/photo-frame-dashboard.git src
-   docker run --rm -v "$PWD/src/dashboard:/app" -w /app node:22-alpine \
-     sh -c "npm ci && npm run build"
-   ls src/dashboard/dist/index.html
-   ```
+```bash
+cd /opt
+git clone https://github.com/jermdw/jerm_ai_experiments.git
+cp -r jerm_ai_experiments/projects/family-dashboard /opt/family-dashboard
+cd /opt/family-dashboard
+cp config.example.json config.json
+cp .env.example .env
+mkdir -p data && chown 1000:1000 data      # the container runs as uid 1000
+```
 
-   The build already targets WebView 106 (`build.target: 'chrome106'` and `cssTarget: 'chrome61'` in `vite.config.js`). Keep those settings if you change the dashboard.
+Fill in `config.json` using Part 8, and put a Home Assistant token in `.env`:
 
-2. Serve it with nginx. Create `/opt/family-dashboard/docker-compose.yml`:
+- In Home Assistant: your profile → **Security** → **Long-lived access tokens** → **Create token**, named "Family dashboard". Paste it after `HA_TOKEN=`.
+- Set `homeAssistant.url` in `config.json` to Home Assistant's LAN address (for example `http://192.168.87.x:8123`).
 
-   ```yaml
-   services:
-     family-dashboard:
-       image: nginx:alpine
-       container_name: family-dashboard
-       restart: unless-stopped
-       ports:
-         - "8095:80"
-       volumes:
-         - ./src/dashboard/dist:/usr/share/nginx/html:ro
-   ```
+### 5b. Build and start it
 
-   ```bash
-   docker compose up -d
-   curl -sI http://localhost:8095/ | head -1     # HTTP/1.1 200 OK
-   ```
+```bash
+docker compose up -d --build
+docker compose logs -f        # expect: family dashboard on :8080 · Home Assistant http://… · N people
+curl -s localhost:8095/healthz
+```
 
-3. In **Nginx Proxy Manager**, add a proxy host:
-   - Domain: `family.lab.seavy.dev`
-   - Forward to `http` / `192.168.87.206` / `8095`
-   - SSL: the existing `*.lab.seavy.dev` wildcard certificate, Force SSL on.
+The first build downloads the upstream dashboard and takes a few minutes. If it stops with `prepare-upstream: not found in …`, the pinned upstream commit doesn't match the edits; that only happens if you changed `UPSTREAM_REF` in the `Dockerfile`.
 
-   AdGuard's `*.lab.seavy.dev` rewrite already points the name at NPM, so no DNS change is needed.
+Open `http://192.168.87.206:8095` on the Mac. You should see your own family, calendar and weather. If you see Wes's demo family and a red "Can't reach the home server" message, the page loaded but `/api/data` failed: check `docker compose logs`.
 
-4. Open `https://family.lab.seavy.dev` on the Mac to check it loads.
+### 5c. Put it behind NPM
 
-To update later: `cd /opt/family-dashboard/src && git pull`, rerun the build command. nginx serves the new files immediately; tap **Reload dashboard** on the frame (Part 7).
+In **Nginx Proxy Manager**, add a proxy host:
+
+- Domain: `family.lab.seavy.dev`
+- Forward to `http` / `192.168.87.206` / `8095`
+- SSL: the existing `*.lab.seavy.dev` wildcard certificate, Force SSL on.
+
+AdGuard's `*.lab.seavy.dev` rewrite already points the name at NPM, so no DNS change is needed. Open `https://family.lab.seavy.dev` to check.
+
+**Keep it off the internet.** The page can unlock the front door and open the garage, with no sign-in. Don't add it to anything that publishes NPM hosts outside the LAN; Tailscale users on the subnet route can reach it, which is fine.
+
+### Updating
+
+- **Config change** (new person, light, list): edit `config.json`, then `docker compose restart`. The frame picks it up within a minute.
+- **New version of this project:** `git pull` in `/opt/jerm_ai_experiments`, copy the folder over again (your `config.json`, `.env` and `data/` are not in the repo, so they survive), then `docker compose up -d --build`.
 
 > **HTTPS on the frame:** Android 8.1 trusts Let's Encrypt's ISRG Root X1, so the wildcard certificate should just work. If the kiosk shows a certificate error, one upstream owner fixed it by adding the root to the frame's user CA store; see [User CA store](https://github.com/wesbos/photo-frame-dashboard/blob/main/docs/pastigio-frame156.md#user-ca-store-for-a-self-hosted-https-dashboard).
 
@@ -281,24 +293,105 @@ All from the Mac, in the upstream clone.
 | Frameo disabled | `adb shell pm enable net.frameo.frame` (photos and settings are untouched) |
 | OTA app disabled | `adb shell pm enable com.muxintu.app.mxota` |
 | Screen always on | `adb shell settings put global stay_on_while_plugged_in 0` |
-| Homelab hosting | `docker compose down` in `/opt/family-dashboard`, delete the NPM proxy host |
+| Homelab hosting | `docker compose down` in `/opt/family-dashboard`, delete the NPM proxy host, and revoke the "Family dashboard" token in Home Assistant |
 
 ---
 
-## Part 8: Making it your family's dashboard
+## Part 8: Connecting your family's data
 
-The upstream dashboard is a polished prototype: every screen reads from mock data in `dashboard/js/data.js` (`window.DATA`), and nothing writes back anywhere. Screens and what would feed each one here:
+Everything is set in `/opt/family-dashboard/config.json` ([example](https://github.com/jermdw/jerm_ai_experiments/blob/main/projects/family-dashboard/config.example.json)). Any section you leave out simply stays empty. Restart the container after editing.
 
-| Screen | Mock data today | Real source that fits this homelab |
-| --- | --- | --- |
-| Home / Calendar | `events`, `people` | Each person's Google Calendar, read on the server from its **secret iCal address**, never from the frame |
-| Weather strip | `weather` | [Open-Meteo](https://open-meteo.com) for Senoia (no API key) |
-| Home control | `rooms`, `devices`, `climate`, `media`, `scenes`, `cameras` | Home Assistant REST/WebSocket API, with the long-lived token kept on the server |
-| Tasks / chores, Shopping | `chores`, `groceries` | Home Assistant to-do lists, so they also work from the HA phone app |
-| Photos | `photos` | A folder on the NAS (or the old Frameo photos), resized to 1920 px |
-| Agents | AI usage meters | Probably drop this screen |
+### People and calendars
 
-The plan for that is a small API container next to the nginx one on the Docker LXC: it holds the secrets (calendar URLs, HA token), fetches and caches the data, and the dashboard swaps `window.DATA` for a `fetch('/api/...')`. The upstream [building-for-the-frame.md](https://github.com/wesbos/photo-frame-dashboard/blob/main/docs/building-for-the-frame.md) lists what the WebView can and can't run; the important ones are no `oklch()`/`color-mix()`, no 4/8-digit hex colours, no Tailwind v4, no `alert()`, no "Sign in with Google" on the frame, and images no bigger than the screen.
+```json
+"people": [
+  { "id": "jeremy", "name": "Jeremy", "color": "#2D5BFF", "person": "person.jeremy",
+    "calendars": ["https://calendar.google.com/calendar/ical/…/private-…/basic.ics"] },
+  { "id": "kiddo", "name": "Kiddo", "color": "#00A36C", "kid": true, "calendars": [] }
+],
+"familyCalendars": ["https://calendar.google.com/calendar/ical/…/basic.ics"]
+```
+
+- Each person gets a colour and a lane on the Today, Calendar and Chores screens. `id` is lowercase letters and digits only. Text colour on the person's colour is picked automatically.
+- **Calendar addresses:** in Google Calendar on the web, open **Settings → Settings for my calendars → (the calendar) → Integrate calendar → Secret address in iCal format**. Copy it into that person's `calendars`. Calendars for everyone (a shared "Family" calendar, school holidays) go in `familyCalendars`. An event in two people's calendars shows once, tagged with both. Anyone with the secret address can read the calendar, which is why it stays on the server.
+- Calendars refresh every 5 minutes, from 45 days back to 60 days ahead. Recurring events, exceptions and all-day events are handled.
+- **Presence:** `person` is the Home Assistant person entity. "Home" shows when HA says home; otherwise the zone name or "Away".
+- **Kids:** `"kid": true` gives that person a star count and the "This week" streak on the Chores screen.
+- **Adding events from the frame** (the **+** on the calendar): Google's iCal address is read-only, so by default a new event stays on the screen until the next refresh and a message says so. To save them, add the [Google Calendar integration](https://www.home-assistant.io/integrations/google/) to Home Assistant and set `"addEventsTo": "calendar.family"` (that calendar's entity).
+
+### Weather
+
+Open-Meteo, for Senoia by default, in °F and mph, every 15 minutes. Change `location` if the frame moves. The thermostat steps and the "jacket weather" hints are adjusted for Fahrenheit.
+
+### Home controls
+
+```json
+"rooms": [
+  { "name": "Kitchen", "devices": ["light.kitchen_pendants", { "entity": "switch.coffee_maker", "name": "Coffee" }] },
+  { "name": "Front", "devices": ["lock.front_door", "cover.garage_door", "light.porch"] }
+],
+"climate": "climate.downstairs",
+"media": { "entity": "media_player.kitchen", "room": "Kitchen" },
+"cameras": [{ "entity": "camera.front_porch", "name": "Front Porch" }],
+"scenes": [{ "entity": "scene.movie_night", "name": "Movie", "icon": "film" }]
+```
+
+| Entity | On the frame |
+| --- | --- |
+| `light.*` | Tile with brightness: tap to toggle, drag to dim |
+| `switch.*`, `fan.*`, `input_boolean.*` | On/off tile |
+| `lock.*` | Hold for one second to unlock, tap to lock |
+| `cover.*` with device class garage or gate | Garage tile with slide-to-confirm (the first one is also used on the Today screen) |
+| other `cover.*` | Blind tile with position |
+| `climate.*` | The thermostat card (heat, cool, auto = `heat_cool`, off) |
+| `media_player.*` | Now playing, album art and play/pause |
+| `camera.*` | Snapshots every 20 s (the first two show on the Home screen) |
+| `scene.*`, `script.*`, `automation.*` | Scene buttons. `icon` is one of: sunrise, utensils, film, away, moon, bulb, lock, sun, star, heart, bolt, sliders |
+
+A device that HA reports as unavailable shows its last state, and a tap on it shows "Couldn't reach …".
+
+### Chores and the shopping list (Home Assistant to-do lists)
+
+Both use HA's built-in **Local To-do** lists, so they also work from the Home Assistant app on your phone. In HA: **Settings → Devices & services → Add integration → Local To-do**, once per list.
+
+```json
+"chores": { "lists": { "kiddo": "todo.chores_kiddo", "any": "todo.chores_anyone" } },
+"shopping": { "stores": [
+  { "id": "kroger", "name": "Kroger", "list": "todo.shopping_list" },
+  { "id": "costco", "name": "Costco", "list": "todo.costco" }
+] }
+```
+
+- **Chores:** one list per person (by `id`), plus `any` for "Anyone". Write items like `🛏️ Make bed` (a leading emoji becomes the chore's icon), and put the routine and stars in the item's description, e.g. `morning, 2 stars`. Routines are `morning` (before 11 AM), `after` (11 AM to 5 PM) and `evening`; an item with none shows in whichever routine is current. Every night after midnight the server reopens completed chores, except ones whose description says `once`, and records whether each kid finished all of theirs for the weekly streak. Stars are kept in `data/state.json`.
+- **Shopping:** one list per store. New items from the frame go to the first store unless a store tab is selected. Quantities are written as `2 × Milk`. Checking an item off completes it in HA, and **Clear** removes checked items from the list. Items are grouped into aisles by name (Produce, Dairy & Eggs, …).
+
+### Photos
+
+Point `photos.dir` at a folder mounted into the container, for example a read-only NAS share:
+
+```yaml
+# docker-compose.yml
+    volumes:
+      - /mnt/photos/family-frame:/photos:ro
+```
+
+```json
+"photos": { "dir": "/photos" }
+```
+
+Subfolders become albums: `Beach_Trip_2025/` shows as "Beach Trip 2025", and portrait photos from the same album are paired side by side. A subfolder named after a person's `id` is credited to them. The date comes from the photo's EXIF data. Photos are resized and rotated on the server (cached in `data/cache`), so full-size phone photos are fine. JPEG, PNG and WebP work; HEIC doesn't, so export those as JPEG. The folder is rescanned every 30 minutes, up to 600 photos. With no `photos.dir`, the slideshow keeps the upstream sample pictures.
+
+The folder has to be visible inside the Docker LXC first: add it on the Proxmox host as a bind mount, the same way `/mnt/media` reaches the other containers ([media server guide](home-media-server.md)).
+
+### What's left from the demo
+
+- **Agents** (AI usage meters) is hidden. Set `"hideAgents": false` to bring the mock screen back.
+- **Holding the sidebar clock** still opens upstream's demo drawer (fake alerts, time travel). It doesn't change anything in the house.
+- Travel times ("Leave in 10 min") aren't filled in, since the calendar feed has no travel times.
+
+### How it works, and testing changes
+
+The server builds the same `window.DATA` object the upstream mock data file creates, so the upstream screens work unchanged. `web/live.js` loads it before the screens are built, and `web/live-hooks.js` notices what you change on the frame and sends it to the server. `web/prepare-upstream.sh` makes a few small, checked edits to upstream (the demo people, Fahrenheit, no demo clock). Details are in the [project README](https://github.com/jermdw/jerm_ai_experiments/blob/main/projects/family-dashboard/README.md), including an end-to-end test that runs against a fake Home Assistant.
 
 ---
 
@@ -310,6 +403,9 @@ The plan for that is a small API container next to the nginx one on the Docker L
 | `unauthorized` forever | Accept Frameo's ADB warning; toggle ADB Access off/on with the cable in; `adb kill-server`. See the upstream units for more routes. |
 | Device gone after `adb reboot` | Replug at the frame end. |
 | Frameo is back after a reboot | You rebooted within ~30 s of `pm disable-user`. Run it again, wait, check `package-restrictions.xml`, then reboot. |
-| Black bars on the sides | You built an old copy of the dashboard. Upstream PR #226 (merged) stretches it to 16:9; `git pull` and rebuild. |
+| Black bars on the sides | An old upstream commit. The pinned one includes upstream PR #226, which stretches the page to 16:9. |
 | Page looks broken / half empty | WebView 61 (`M15R4` firmware). See Part 2. |
 | Certificate error in the kiosk | See the HTTPS note at the end of Part 5. |
+| Demo family with "Can't reach the home server" | The page loaded but `/api/data` failed. Check `docker compose logs`. The frame keeps retrying and switches to your data by itself once the server answers. |
+| Your people show, but no lights or chores | Home Assistant URL or token. The logs say `[ha] states failed: …`, and `homeAssistant` in `curl -s localhost:8095/api/data` reads `ok`, `unreachable` or `off`. |
+| A calendar is missing | The log shows `[calendar] feed failed`. Use the **secret** iCal address, not the public one, and check it opens in a browser. |
