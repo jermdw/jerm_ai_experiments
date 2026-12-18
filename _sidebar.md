@@ -11,6 +11,7 @@
   * [Desk Cable Management](guides/desk-cable-management.md)
   * [Closet UPS & Safe Shutdown (NUT)](guides/closet-ups-nut.md)
   * [TC002 Pomodoro Timer (AWTRIX NG + HA)](guides/tc002-pomodoro-timer.md)
+  * [TC002 Spotify Now Playing (AWTRIX NG + HA)](guides/tc002-now-playing.md)
   * [Family Dashboard on a Photo Frame](guides/family-dashboard-photo-frame.md)
 
 * **Projects**
