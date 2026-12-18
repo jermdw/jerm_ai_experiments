@@ -105,6 +105,12 @@ A Pomodoro timer for the Ulanzi TC002 (`52×16`) with two-way macOS **Session (`
 - **macOS Session bridge**: [`scripts/session-awtrix-bridge.py`](scripts/session-awtrix-bridge.py) watches Session's live `RunningSession` plist over `launchd`, publishes retained state to MQTT, and translates TC002/HA commands into background `session:///` URLs.
 - **Home Assistant MQTT Discovery**: Auto-creates state/remaining/completed sensors and start/skip/reset buttons with zero YAML, plus desk-light automation YAML.
 
+### 🎵 [TC002 Spotify Now Playing (AWTRIX NG + Home Assistant)](guides/tc002-now-playing.md)
+Show the artist and title of whatever is playing on your Spotify account on the Ulanzi TC002, with no extra container or script.
+- **Home Assistant Spotify integration**: Your own Spotify developer app (Premium required since 2026) gives one `media_player` that follows any device on the account.
+- **AWTRIX Hub blueprint**: Pushes a `now_playing` app with a fixed icon while music plays and clears it on pause, alongside the Pomodoro app.
+- **Retiring the old LXC**, combining several players with a Universal Media Player, and why Spotify's 2026 token changes broke the old script.
+
 ### 🖼️ [Family Dashboard on a Photo Frame (Pastigio FRAME156 + photo-frame-dashboard)](guides/family-dashboard-photo-frame.md)
 Turn a 15.6" Frameo photo frame into a family wall dashboard with live calendars, weather, chores, shopping and home controls.
 - **Frame takeover**: Frameo's built-in ADB toggle, the shipped root `su`, a verified read-only eMMC backup, and disabling Frameo and the vendor OTA app (all undoable).
@@ -141,6 +147,7 @@ An AWTRIX NG app that shows today's soccer scores from the leagues you follow, a
 │   ├── desk-cable-management.md   # Under-desk UPS and cable routing
 │   ├── closet-ups-nut.md          # Closet UPS + NUT ordered shutdown for the NAS and Proxmox
 │   ├── tc002-pomodoro-timer.md    # Ulanzi TC002 Pomodoro timer (AWTRIX NG Berry + HA MQTT)
+│   ├── tc002-now-playing.md       # Ulanzi TC002 Spotify now playing (HA Spotify + AWTRIX NG blueprint)
 │   └── family-dashboard-photo-frame.md # Pastigio FRAME156 photo frame as a family dashboard kiosk
 ├── projects/
 │   └── family-dashboard/        # Live-data server for the photo-frame dashboard (Docker)
