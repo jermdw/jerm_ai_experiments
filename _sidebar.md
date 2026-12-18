@@ -11,6 +11,7 @@
   * [Desk Cable Management](guides/desk-cable-management.md)
   * [Closet UPS & Safe Shutdown (NUT)](guides/closet-ups-nut.md)
   * [TC002 Pomodoro Timer (AWTRIX NG + HA)](guides/tc002-pomodoro-timer.md)
+  * [Family Dashboard on a Photo Frame](guides/family-dashboard-photo-frame.md)
 
 * **Projects**
   * [Matchday: TC002 Score Ticker](https://github.com/jermdw/matchday)

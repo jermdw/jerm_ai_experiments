@@ -1,0 +1,48 @@
+{
+  "timezone": "America/New_York",
+  "location": { "latitude": 33.2985, "longitude": -84.5541 },
+  "units": { "temperature": "fahrenheit", "wind": "mph" },
+  "hideAgents": true,
+
+  "homeAssistant": { "url": "http://192.168.87.X:8123" },
+
+  "people": [
+    {
+      "id": "jeremy",
+      "name": "Jeremy",
+      "color": "#2D5BFF",
+      "person": "person.jeremy",
+      "calendars": ["https://calendar.google.com/calendar/ical/REPLACE/private-REPLACE/basic.ics"]
+    },
+    {
+      "id": "partner",
+      "name": "Partner",
+      "color": "#E4007C",
+      "person": "person.partner",
+      "calendars": []
+    },
+    {
+      "id": "kid",
+      "name": "Kid",
+      "color": "#00A36C",
+      "kid": true,
+      "calendars": []
+    }
+  ],
+  "familyCalendars": [],
+  "addEventsTo": null,
+
+  "rooms": [
+    { "name": "Kitchen", "devices": ["light.kitchen"] },
+    { "name": "Front", "devices": ["lock.front_door", { "entity": "cover.garage_door", "name": "Garage" }] }
+  ],
+  "climate": "climate.thermostat",
+  "media": { "entity": "media_player.kitchen", "room": "Kitchen" },
+  "cameras": [],
+  "scenes": [{ "entity": "scene.movie_night", "name": "Movie", "icon": "film" }],
+
+  "chores": { "lists": { "kid": "todo.chores_kid", "any": "todo.chores_anyone" }, "resetDaily": true },
+  "shopping": { "stores": [{ "id": "grocery", "name": "Grocery", "list": "todo.shopping_list" }] },
+
+  "photos": { "dir": null }
+}
