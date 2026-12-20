@@ -18,6 +18,16 @@
     .markdown-section pre {
       border-radius: 8px;
     }
+    /* Mermaid diagrams sit on a light card so they read in both themes */
+    .markdown-section .mermaid {
+      background: #F8FAFC;
+      border: 1px solid #CBD5E1;
+      border-radius: 12px;
+      padding: 16px;
+      margin: 1em 0;
+      text-align: center;
+      overflow-x: auto;
+    }
     .sidebar {
       padding-top: 15px;
     }
@@ -46,7 +56,33 @@
         buttonText: 'Copy',
         errorText: 'Error',
         successText: 'Copied'
-      }
+      },
+      plugins: [
+        // Render ```mermaid code blocks as diagrams (GitHub does this natively).
+        // Mermaid is imported only on pages that have a diagram, after the page
+        // renders, so there's no race with docsify's first render.
+        function (hook) {
+          hook.doneEach(function () {
+            var blocks = document.querySelectorAll('.markdown-section pre[data-lang="mermaid"]');
+            if (!blocks.length) return;
+            var nodes = [];
+            blocks.forEach(function (pre) {
+              var div = document.createElement('div');
+              div.className = 'mermaid';
+              // Read <code>, not <pre>: docsify-copy-code adds its button text to <pre>
+              var code = pre.querySelector('code');
+              div.textContent = (code || pre).textContent;
+              pre.replaceWith(div);
+              nodes.push(div);
+            });
+            import('https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.esm.min.mjs').then(function (m) {
+              var mermaid = m.default;
+              mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'strict' });
+              mermaid.run({ nodes: nodes });
+            });
+          });
+        }
+      ]
     };
   </script>
   <!-- Docsify Core -->
