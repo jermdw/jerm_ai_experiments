@@ -95,6 +95,12 @@ const server = http.createServer(async (req, res) => {
   try {
     if (p === '/healthz') return json(res, 200, { ok: true });
 
+    // salon.lab.seavy.dev opens the "salon" screen: the first part of the domain picks it.
+    if (p === '/' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const name = (req.headers.host || '').split('.')[0].toLowerCase();
+      if (name !== 'default' && screens.has(name)) return send(res, 302, '', { Location: `/s/${name}/${url.search}`, 'Cache-Control': 'no-store' });
+    }
+
     // /s/<id>/… is another screen; the rest of the path means the same as it does at the root.
     const m = p.match(/^\/s\/([^/]*)(\/.*)?$/);
     if (m) {

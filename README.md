@@ -120,7 +120,7 @@ Turn a 15.6" Frameo photo frame into a family wall dashboard with live calendars
 
 ### 🧭 [Three Dashboards: Salon, Office and Kitchen](guides/three-dashboards-plan.md)
 The plan for three wall screens with their own content, all served by the one family dashboard server.
-- **One server, separate screens**: Each has its own address, layout, calendars and devices under `/s/<id>/`.
+- **One server, separate screens**: Each has its own address, layout, calendars and devices, on its own domain such as `salon.lab.seavy.dev`.
 - **Order of work and open questions** for the salon frame, the office frame and the Skylight in the kitchen.
 
 ---

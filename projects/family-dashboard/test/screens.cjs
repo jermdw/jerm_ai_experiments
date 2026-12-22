@@ -37,6 +37,17 @@ const calls = async () => (await fetch(MOCK + '/_calls')).json();
   assert.equal((await post('/s/demo/api/device', { id: 'd2', on: true })).status, 404);
   console.log('  ok  actions reach only that screen\'s devices');
 
+  // Domains: demo.<anything> opens the demo screen, other names open the default one.
+  const viaHost = (host, path = '/') => new Promise((ok, bad) => {
+    const u = new URL(BASE);
+    require('node:http').get({ host: u.hostname, port: u.port, path, headers: { host } }, (res) => { res.resume(); ok([res.statusCode, res.headers.location]); }).on('error', bad);
+  });
+  assert.deepEqual(await viaHost('demo.lab.example'), [302, '/s/demo/']);
+  assert.deepEqual(await viaHost('Demo.lab.example', '/?diag'), [302, '/s/demo/?diag']);
+  assert.deepEqual(await viaHost('demo.lab.example', '/s/demo/'), [200, undefined]);
+  for (const h of ['family.lab.example', 'default.lab.example', '192.168.87.206:8095']) assert.deepEqual(await viaHost(h), [200, undefined]);
+  console.log('  ok  a screen opens from its own domain');
+
   // ---- browser
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, timezoneId: 'America/New_York' });
@@ -66,6 +77,11 @@ const calls = async () => (await fetch(MOCK + '/_calls')).json();
   await page.evaluate(() => { App.idle.home = 2; App.resetIdle(); });
   await page.waitForFunction(() => App.current === 'demo', null, { timeout: 6000 });
   console.log('  ok  /s/demo/ shows its own views, start screen, style and actions');
+
+  // The same screen from its own domain (Chromium resolves *.localhost to this machine).
+  await page.goto(BASE.replace(/\/\/[^:/]+/, '//demo.localhost'));
+  await page.waitForFunction(() => window.LIVE && LIVE.ok && window.App && App.current === 'demo');
+  assert.equal(await page.textContent('.demo-hello'), 'Hello Sam');
 
   await page.goto(BASE + '/');
   await page.waitForFunction(() => window.LIVE && LIVE.ok && window.App && App.current);
