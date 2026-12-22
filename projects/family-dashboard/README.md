@@ -17,7 +17,8 @@ Setup, frame takeover and the full `config.json` reference are in the guide: [Fa
 | `web/screen-shell.js` | Applies each screen's sections, start view and idle times; `App.addView` |
 | `web/screens/<id>.js`, `<id>.css` | A screen's own sections and styles (optional, picked up automatically) |
 | `server/screens/<id>.js` | A screen's own server code (optional, picked up automatically) |
-| `web/prepare-upstream.sh` | Small, checked edits to upstream: demo people, Fahrenheit, no demo clock, no-garage safety |
+| `web/prepare-upstream.sh` | Small, checked edits to upstream: demo people, Fahrenheit, no demo clock, no-garage safety, real lock state on the night screen, a Chrome 95 build for the Skylight's older WebView |
+| `examples/` | Sample screen configs to paste under `"screens"` in `config.json` (`kitchen.json`: the Skylight kitchen screen) |
 | `test/` | A fake Home Assistant, calendar feed and Open-Meteo, plus a Playwright end-to-end test |
 
 ## How the data flows
