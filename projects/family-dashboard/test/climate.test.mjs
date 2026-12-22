@@ -18,7 +18,7 @@ async function send(state, attributes, body) {
 const range = { temperature: null, target_temp_low: 68, target_temp_high: 74, current_temperature: 70 };
 
 test('heat/cool moves both targets and keeps the gap', async () => {
-  assert.deepEqual(await send('heat_cool', range, (c) => ({ mode: c.mode, set: c.set + 1 })), [['set_temperature', { target_temp_low: 69, target_temp_high: 75 }]]);
+  assert.deepEqual(await send('heat_cool', range, (c) => { assert.deepEqual([c.set, c.low, c.high], [68, 68, 74]); return { mode: c.mode, set: c.set + 1 }; }), [['set_temperature', { target_temp_low: 69, target_temp_high: 75 }]]);
 });
 test('one target in heat or cool, without setting the mode again', async () => {
   assert.deepEqual(await send('heat', { temperature: 70 }, { mode: 'heat', set: 71 }), [['set_temperature', { temperature: 71 }]]);

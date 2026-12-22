@@ -81,6 +81,8 @@ export function createDashboard(cfg, ha, { state, save }) {
       mode,
       humidity: a.current_humidity != null ? Math.round(a.current_humidity) : '–',
       outside,
+      // Only in heat/cool with two targets; "set" is then the low one.
+      ...(mode === 'auto' && a.target_temp_low != null && a.target_temp_high != null ? { low: a.target_temp_low, high: a.target_temp_high } : {}),
     };
   }
 
