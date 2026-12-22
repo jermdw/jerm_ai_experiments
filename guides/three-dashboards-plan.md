@@ -8,7 +8,7 @@ The plan for three wall screens, each showing what its room needs, all run by on
 | **Screen** | The Pastigio FRAME156 already converted ([guide](family-dashboard-photo-frame.md)) | A second frame, **not bought yet** | The Skylight Calendar, **not unlocked yet** |
 | **Address** | `family.lab.seavy.dev/s/salon/` | `family.lab.seavy.dev/s/office/` | `family.lab.seavy.dev/s/kitchen/` |
 | **Shows** | Work calendar and today's schedule, A/C, lights, music | Sports scores, Pomodoro timer, homelab health, own calendar | Home controls, family calendars, to-do lists |
-| **When idle** | To be decided. No client names. | Stays on the dashboard | Family photos |
+| **When idle** | Appointments show as busy blocks, never client names | Stays on the dashboard | Family photos |
 | **Starts from** | New layout | New layout | Today's family dashboard, adjusted |
 
 ## How it fits together
@@ -24,7 +24,7 @@ The plan for three wall screens, each showing what its room needs, all run by on
 - **One server.** There is one container to update and back up, one Home Assistant token, and no new DNS or proxy entries.
 - **One config file.** The top of `config.json` is the family dashboard at `/`. Each screen is an entry under `"screens"` that says only what differs. The reference is in the [project README](https://github.com/jermdw/jerm_ai_experiments/blob/main/projects/family-dashboard/README.md).
 - **Separate data.** Each screen is sent only its own calendars and can control only its own devices. The salon's work calendar is set inside the salon's entry, so it never reaches the kitchen or the office.
-- **No sign-in.** Anyone on the home network can open any of the addresses. That is why client names are removed on the server, and why none of this goes on the internet.
+- **No sign-in.** Anyone on the home network can open any of the addresses. That is why the salon shows appointments as busy blocks until someone taps to reveal them, and why none of this goes on the internet.
 
 ## Order of work
 
@@ -49,13 +49,15 @@ Running it again with `https://family.lab.seavy.dev/` puts the frame back.
 
 **Salon**
 
-- The salon's A/C, lights and speaker need to be in Home Assistant. Which devices they are hasn't been recorded yet.
-- The work calendar: which app it lives in, and whether it can give a private iCal address. The server can only read calendars that way today.
+- **Work calendar:** the schedule is in DaySmart for now. A new Google Calendar replaces it when the home salon goes full time. Which account owns that calendar isn't settled.
+- **A/C and lights:** already in Google Home and Home Assistant. Their entity names go in the salon's config.
+- **Music:** Spotify. The overhead speakers and amplifier aren't installed yet.
 
 **Home office**
 
 - Which frame to buy. Another FRAME156 is the safest choice, because the conversion is already worked out. Check on arrival that its firmware is one the [guide](family-dashboard-photo-frame.md) lists as WebView 106.
-- Which teams and leagues to follow, and which homelab checks matter.
+- Scores cover the NFL, college football, the Premier League, Champions League and Europa League, plus MLB in season. Favorite teams haven't been picked.
+- Which homelab checks matter.
 
 **Kitchen**
 
