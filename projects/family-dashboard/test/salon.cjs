@@ -120,6 +120,15 @@ async function start(cfg) {
     assert.deepEqual(await p.$$eval('[data-mode-set]', (els) => els.map((e) => e.textContent)), ['Heat', 'Cool', 'Dry', 'Off']);
     assert.equal(await p.$$eval('[data-level]', (els) => els.length), 1);
     assert.equal(await p.getByText('Not responding').count(), 1);
+    // Auto with a range: both numbers show, move together, and stop at the limits.
+    const air = () => p.textContent('.sl-air strong');
+    await p.evaluate(() => { Object.assign(DATA.climate, { mode: 'auto', set: 68, low: 68, high: 84 }); App.rerender(); });
+    assert.equal(await air(), '68°to84°');
+    if (SHOTS) await p.locator('.sl-room').screenshot({ path: `${SHOTS}/salon-range.png` });
+    await p.click('[data-temp="1"]'); await p.click('[data-temp="1"]'); await p.click('[data-temp="1"]');
+    assert.equal(await air(), '70°to86°');
+    await p.click('[data-mode-set="cool"]');
+    assert.equal(await air(), '70°');
     // A light that can't work must not look as if it did.
     assert.equal(await p.isDisabled('[data-light]:has-text("Lamp")'), true);
     const before = calls.length;

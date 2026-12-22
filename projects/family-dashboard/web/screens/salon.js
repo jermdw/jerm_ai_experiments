@@ -131,16 +131,24 @@
 
   // ------------------------------------------------------------ the room
   var MODES = { heat: 'Heat', cool: 'Cool', auto: 'Auto', dry: 'Dry', off: 'Off' };
+  // In Auto the A/C may keep the room between two temperatures instead of aiming for one.
+  function airRange() { var c = D.climate; return c.mode === 'auto' && c.low != null && c.high != null; }
+  function changeAir(step) {
+    var c = D.climate;
+    if (!airRange()) c.set = Math.max(60, Math.min(86, Math.round(c.set) + step));
+    else if (c.low + step >= 60 && c.high + step <= 86) { c.set += step; c.low += step; c.high += step; } // the server moves both
+    paintRoom();
+  }
   function room() {
-    var c = D.climate, off = c.mode === 'off';
+    var c = D.climate, off = c.mode === 'off', range = airRange();
     var lights = D.devices.filter(function (d) { return d.type === 'light'; }), soon = extra().placeholders;
     var usable = lights.filter(function (d) { return !d.flaky; });
     var h = '<div class="sl-h">Air</div>';
     if (extra().climate !== 'ok') h += '<div class="sl-empty">' + (extra().climate === 'none' ? 'No A/C connected. Add it under "climate" in the salon settings.' : 'The A/C isn’t responding. Check it in Home Assistant.') + '</div>';
     else {
-      h += '<div class="sl-air' + (off ? ' is-off' : '') + '">' +
+      h += '<div class="sl-air' + (off ? ' is-off' : range ? ' is-range' : '') + '">' +
         (off ? '<span></span><strong>Off</strong><span></span>'
-          : '<button data-temp="-1" aria-label="Cooler">' + icon('minus', 40) + '</button><strong>' + Math.round(c.set) + '°</strong><button data-temp="1" aria-label="Warmer">' + icon('plus', 40) + '</button>') +
+          : '<button data-temp="-1" aria-label="Cooler">' + icon('minus', 40) + '</button><strong>' + (range ? Math.round(c.low) + '°<small>to</small>' + Math.round(c.high) + '°' : Math.round(c.set) + '°') + '</strong><button data-temp="1" aria-label="Warmer">' + icon('plus', 40) + '</button>') +
         '</div><div class="sl-modes">' + extra().modes.map(function (m) {
           return '<button data-mode-set="' + m + '" aria-pressed="' + (c.mode === m) + '" class="' + (c.mode === m ? 'is-on' : '') + '">' + MODES[m] + '</button>';
         }).join('') + '</div><div class="sl-empty">It’s ' + c.current + '° in here' + (typeof c.humidity === 'number' ? ' with ' + c.humidity + '% humidity' : '') + '.</div>';
@@ -203,7 +211,7 @@
       if (dayOffset) backTimer = setTimeout(function () { dayOffset = 0; paintDay(); }, BACK_TO_TODAY_MS);
       paintDay();
     } else if (s.ap) reveal(s.ap);
-    else if (s.temp) { D.climate.set = Math.max(60, Math.min(86, Math.round(D.climate.set) + +s.temp)); paintRoom(); }
+    else if (s.temp) changeAir(+s.temp);
     else if (s.modeSet) { D.climate.mode = s.modeSet; paintRoom(); }
     else if (s.light) {
       d = D.devices.filter(function (x) { return x.id === s.light; })[0];
