@@ -223,7 +223,7 @@ All from the Mac, in the upstream clone.
 2. Point it at your dashboard (saved, survives reboots):
 
    ```bash
-   adb shell am start -n com.wesbos.homehq/.MainActivity --es url https://family.lab.seavy.dev/
+   adb shell am start -S -n com.wesbos.homehq/.MainActivity --es url https://family.lab.seavy.dev/
    ```
 
 3. Make it the Home app. Run these in this order: the `.Home` alias ships disabled, so `set-home-activity` fails until the first command enables it.
