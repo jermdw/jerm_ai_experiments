@@ -120,6 +120,13 @@ async function start(cfg) {
     assert.deepEqual(await p.$$eval('[data-mode-set]', (els) => els.map((e) => e.textContent)), ['Heat', 'Cool', 'Dry', 'Off']);
     assert.equal(await p.$$eval('[data-level]', (els) => els.length), 1);
     assert.equal(await p.getByText('Not responding').count(), 1);
+    // A light that can't work must not look as if it did.
+    assert.equal(await p.isDisabled('[data-light]:has-text("Lamp")'), true);
+    const before = calls.length;
+    await p.click('text=Lamp', { force: true });
+    await p.clock.runFor(1500); await p.waitForTimeout(300);
+    assert.ok(!calls.slice(before).some(([, d]) => d.entity_id === 'light.lamp'));
+    assert.equal(await p.$('.is-on:has-text("Lamp")'), null);
     console.log('  ok  lights, A/C and music reach the salon\'s own devices');
     await p.close();
 
@@ -146,9 +153,11 @@ async function start(cfg) {
     p = await open(10, 0);
     assert.match(await p.textContent('.sl-hero'), /Can’t read the calendar/);
     await p.close();
-    await start({ ...config, climate: null, screens: { salon: { ...example, people: ['partner'], rooms: [], climate: null, media: null } } });
+    await start({ ...config, climate: null, screens: { salon: { ...example, people: ['partner'], rooms: [], climate: null, media: null, options: { ...example.options, placeholders: ['Ceiling <lights>', 'Mirror lights'] } } } });
     p = await open(10, 0);
-    assert.match(await p.textContent('.sl'), /No calendar connected.*No music connected.*No A\/C connected.*No lights connected/);
+    assert.match(await p.textContent('.sl'), /No calendar connected.*No music connected.*No A\/C connected.*Ceiling <lights>Not set up yetMirror lightsNot set up yet/);
+    assert.equal(await p.$('[data-all]'), null);
+    assert.equal(await p.$$eval('.sl-light button:not([disabled])', (b) => b.length), 0);
     await shot(p, 'unconnected');
     console.log('  ok  outages and missing devices are named');
     assert.deepEqual(errors, []);

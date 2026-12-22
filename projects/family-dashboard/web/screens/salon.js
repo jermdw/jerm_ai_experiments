@@ -133,7 +133,8 @@
   var MODES = { heat: 'Heat', cool: 'Cool', auto: 'Auto', dry: 'Dry', off: 'Off' };
   function room() {
     var c = D.climate, off = c.mode === 'off';
-    var lights = D.devices.filter(function (d) { return d.type === 'light'; });
+    var lights = D.devices.filter(function (d) { return d.type === 'light'; }), soon = extra().placeholders;
+    var usable = lights.filter(function (d) { return !d.flaky; });
     var h = '<div class="sl-h">Air</div>';
     if (extra().climate !== 'ok') h += '<div class="sl-empty">' + (extra().climate === 'none' ? 'No A/C connected. Add it under "climate" in the salon settings.' : 'The A/C isn’t responding. Check it in Home Assistant.') + '</div>';
     else {
@@ -144,10 +145,12 @@
           return '<button data-mode-set="' + m + '" aria-pressed="' + (c.mode === m) + '" class="' + (c.mode === m ? 'is-on' : '') + '">' + MODES[m] + '</button>';
         }).join('') + '</div><div class="sl-empty">It’s ' + c.current + '° in here' + (typeof c.humidity === 'number' ? ' with ' + c.humidity + '% humidity' : '') + '.</div>';
     }
-    h += '<div class="sl-lighthead"><span class="sl-h">Lights</span>' + (lights.length ? '<button data-all>' + (lights.some(function (d) { return d.on; }) ? 'Turn all off' : 'Turn all on') + '</button>' : '') + '</div>';
-    h += lights.length ? '<div class="sl-lights">' + lights.map(function (d) {
-      return '<div class="sl-light' + (d.on ? ' is-on' : '') + (d.flaky ? ' is-flaky' : '') + (extra().dims[d.id] && !d.flaky ? '' : ' is-plain') + '"><button data-light="' + d.id + '" aria-pressed="' + d.on + '">' + icon('bulb', 30) + '<span>' + esc(d.name) + '</span></button>' +
+    h += '<div class="sl-lighthead"><span class="sl-h">Lights</span>' + (usable.length ? '<button data-all>' + (usable.some(function (d) { return d.on; }) ? 'Turn all off' : 'Turn all on') + '</button>' : '') + '</div>';
+    h += lights.length || soon.length ? '<div class="sl-lights">' + lights.map(function (d) {
+      return '<div class="sl-light' + (d.on && !d.flaky ? ' is-on' : '') + (d.flaky ? ' is-flaky' : '') + (extra().dims[d.id] && !d.flaky ? '' : ' is-plain') + '"><button data-light="' + d.id + '"' + (d.flaky ? ' disabled' : ' aria-pressed="' + d.on + '"') + '>' + icon('bulb', 30) + '<span>' + esc(d.name) + '</span></button>' +
         (d.flaky ? '<span>Not responding</span>' : extra().dims[d.id] ? '<input type="range" min="1" max="100" value="' + (d.on ? d.level : 1) + '" data-level="' + d.id + '" aria-label="' + esc(d.name) + ' brightness">' : '<span>' + (d.on ? 'On' : 'Off') + '</span>') + '</div>';
+    }).join('') + soon.map(function (n) {
+      return '<div class="sl-light is-flaky is-plain"><button disabled>' + icon('bulb', 30) + '<span>' + esc(n) + '</span></button><span>Not set up yet</span></div>';
     }).join('') + '</div>' : '<div class="sl-empty" style="flex:1">No lights connected. Add them under "rooms" in the salon settings.</div>';
     if (D.scenes.length) h += '<div class="sl-scenes">' + D.scenes.slice(0, 3).map(function (s) { return '<button data-scene="' + esc(s.id) + '">' + esc(s.name) + '</button>'; }).join('') + '</div>';
     return h;

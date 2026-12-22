@@ -99,7 +99,8 @@
 .sl-light.is-plain { grid-template-columns: 1fr auto; }
 .sl-light .i { padding: 8px; width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 255, 255, .13); }
 .sl-light.is-on .i { background: var(--glow); color: var(--ink); }
-.sl-light.is-flaky { opacity: .55; }
+.sl-light.is-flaky { opacity: .7; }
+.sl-light button:disabled { cursor: default; }
 .sl-scenes { display: flex; gap: 8px; margin-top: 12px; }
 .sl-scenes button { flex: 1; min-height: 64px; border-radius: 10px; background: rgba(255, 255, 255, .13); font-size: 18px; font-weight: 700; text-align: center; }
 .sl-scenes button:active { background: var(--glow); color: var(--ink); }

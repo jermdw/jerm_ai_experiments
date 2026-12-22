@@ -49,6 +49,7 @@ Copy the `"screens"` section of [`examples/salon.json`](https://github.com/jermd
 | `open`, `close` | The hours the day view always covers, such as `9` and `18` |
 | `speaker` | The Spotify Connect name of the salon's speaker, so a playlist button plays there. `null` until it is installed |
 | `playlists` | Buttons: `{ "name": "Salon mix", "id": "spotify:playlist:…" }`. Three fit well |
+| `placeholders` | Names of lights that aren't in Home Assistant yet, such as `["Ceiling lights"]`. They show as "Not set up yet" and can't be tapped. When one is ready, add its entity to `rooms` and remove its name here |
 | `services`, `notClients` | Replace the built-in lists of service words, and of titles shown as written |
 
 Rebuild and restart with `docker compose up -d --build`, then check the screen at `/s/salon/` in a browser before you change the frame. [Three Dashboards](three-dashboards-plan.md) has the command that switches the frame over.
