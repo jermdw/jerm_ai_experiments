@@ -59,6 +59,8 @@ function ics(person) {
   } else if (person === 'avery') {
     body += ev('a1', icsLocal(today, 23, 0), icsLocal(today, 23, 45), 'Piano lesson', 'RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR\r\n');
     body += ev('shared1', icsLocal(tomorrow, 18, 0), icsLocal(tomorrow, 19, 0), 'Family dinner');
+  } else if (person === 'private') {
+    body += ev('p1', icsLocal(tomorrow, 10, 0), icsLocal(tomorrow, 11, 0), 'Private client Jane Doe');
   } else {
     body += `BEGIN:VEVENT\r\nUID:f1\r\nDTSTART;VALUE=DATE:${icsDate(today)}\r\nDTEND;VALUE=DATE:${icsDate(new Date(Date.now() + 2 * 864e5))}\r\nSUMMARY:Grandparents visiting\r\nEND:VEVENT\r\n`;
   }

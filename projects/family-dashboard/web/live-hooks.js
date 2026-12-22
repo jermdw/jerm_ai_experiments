@@ -16,19 +16,19 @@
   var upstreamImg = App.img;
   App.img = function (seed, w, h) {
     if (!seed) return BLANK;
-    if (seed.charAt(0) === '/') return seed + (seed.indexOf('?') > -1 ? '&' : '?') + 'w=' + w + '&h=' + h;
+    if (seed.charAt(0) === '/') return LIVE.prefix + seed + (seed.indexOf('?') > -1 ? '&' : '?') + 'w=' + w + '&h=' + h;
     return upstreamImg(seed, w, h);
   };
   // Camera snapshots: reload every 20 s (upstream's label already says so).
   setInterval(function () {
-    App.$$('img[src^="/api/camera/"]').forEach(function (img) {
+    App.$$('img[src*="/api/camera/"]').forEach(function (img) {
       img.src = img.src.replace(/([?&])t=\d+/, '$1').replace(/[?&]$/, '') + (img.src.indexOf('?') > -1 ? '&' : '?') + 't=' + Date.now();
     });
   }, 20000);
 
   // ------------------------------------------------------------ talking to the server
   function post(path, body) {
-    return fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    return fetch(LIVE.url(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
           if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
@@ -36,6 +36,13 @@
         });
       });
   }
+  // For screen modules: LIVE.post('screen/<action>', body), LIVE.get('screen/<read>').
+  LIVE.post = post;
+  LIVE.get = function (path) {
+    return fetch(LIVE.url(path), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  };
+  LIVE.refreshSoon = function (ms) { later(ms || 1500); };
+  LIVE.failed = failed;
   function failed(what) {
     return function (e) {
       console.warn('[live]', what, e);
@@ -168,7 +175,7 @@
     later(REFRESH_MS);
     var busy = Date.now() - lastLocal < QUIET_MS || Date.now() - lastTouch < QUIET_MS || sheetOpen();
     if (busy) { later(QUIET_MS); return; }
-    fetch('/api/data', { cache: 'no-store' })
+    fetch(LIVE.url('data'), { cache: 'no-store' })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (d) {
         // Someone touched the screen while the request was out: try again shortly.
@@ -178,7 +185,7 @@
         LIVE.ok = true;
         base = snapshot();
         sentEvents = {};
-        hideAgents();
+        App.applyScreen();
         App.emit('data');
         if (App.current && App.current !== 'photos') App.rerender();
         if (!wasOk) App.toast('Connected to the home server', { icon: 'check', ms: 2500 });
@@ -190,18 +197,10 @@
     document.addEventListener(ev, function () { lastTouch = Date.now(); }, true);
   });
 
-  // The AI-usage "Agents" screen has no family data behind it; hide it unless config says not to.
-  function hideAgents() {
-    if (!D.live || !D.live.hideAgents) return;
-    var rail = App.$('.rail-item[data-go="agents"]');
-    if (rail) rail.remove();
-    if (App.current === 'agents') App.go('home');
-  }
-
   // ------------------------------------------------------------ start
   if (LIVE.ok) {
     base = snapshot();
-    hideAgents();
+    App.applyScreen();
   } else {
     App.toast('Can’t reach the home server · showing demo data', { tone: 'error', icon: 'bolt', ms: 8000 });
   }

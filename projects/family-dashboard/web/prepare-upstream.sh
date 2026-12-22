@@ -1,13 +1,25 @@
 #!/bin/sh
 # Adds the live-data layer to a checkout of wesbos/photo-frame-dashboard's dashboard/ folder.
-# Usage: prepare-upstream.sh <path-to-upstream>/dashboard
+# Usage: prepare-upstream.sh <path-to-upstream>/dashboard [folder with more screen files]
+# Every web/screens/<id>.js and <id>.css is included (the second folder is for tests).
 # Every edit is checked: if upstream changed the line we expect, the build stops instead of
 # silently shipping a half-patched dashboard. Bump UPSTREAM_REF in the Dockerfile with care.
 set -eu
 DASH="$1"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
-cp "$HERE/live.js" "$HERE/live-hooks.js" "$DASH/js/"
+cp "$HERE/live.js" "$HERE/live-hooks.js" "$HERE/screen-shell.js" "$DASH/js/"
+
+# Screen files: js/screens/index.js imports each one that exists.
+mkdir -p "$DASH/js/screens"
+: > "$DASH/js/screens/index.js"
+for dir in "$HERE/screens" ${2:+"$2"}; do
+  for f in "$dir"/*.js "$dir"/*.css; do
+    [ -e "$f" ] || continue
+    cp "$f" "$DASH/js/screens/"
+    echo "import './$(basename "$f")';" >> "$DASH/js/screens/index.js"
+  done
+done
 
 # replace <file> <exact old text> <new text>
 replace() {
@@ -26,6 +38,8 @@ replace() {
 replace js/main.js "import './data.js';" "import './data.js';
 import './live.js';"
 replace js/main.js "import './diag.js';" "import './diag.js';
+import './screen-shell.js';
+import './screens/index.js';
 import './live-hooks.js';"
 
 # 2. A house with no garage door: upstream looks one up by id and reads .state from it.
@@ -50,3 +64,16 @@ replace js/views/calendar.js "var who = st.who.length ? st.who.slice() : ['jorda
 replace js/app.js "App.setTime(15, 18); // demo default: a busy weekday afternoon" "// Live data: run on the real clock (upstream starts its demo at 3:18 PM)."
 replace js/app.js "    setTimeout(function () { App.toast('Tip: press and hold the <b>clock</b> in the sidebar for demo controls', { ms: 6000, icon: 'bolt' }); }, 1200);
 " ""
+
+# 7. Each screen picks its start view (App.startView, set by screen-shell.js) instead of always "home".
+replace js/app.js "App = { state: D, views: {}, current: null," "App = { state: D, views: {}, startView: 'home', current: null,"
+replace js/app.js "if (!App.views[name]) name = 'home';" "if (!App.views[name]) name = App.startView;"
+replace js/app.js "App.current !== 'home') { App.closeSheet(); App.go('home'); }" "App.current !== App.startView) { App.closeSheet(); App.go(App.startView); }"
+replace js/app.js "      App.go('home');
+      App.setMode(" "      App.go(App.startView);
+      App.setMode("
+replace js/app.js "location.hash.slice(1) || 'home'" "location.hash.slice(1) || App.startView"
+replace js/views/ambient.js "App.setMode('day'); App.go('home');" "App.setMode('day'); App.go(App.startView);"
+
+# 8. On a screen with one person, their events are theirs, not "family" events.
+replace js/app.js "return e.people.length >= D.people.length;" "return D.people.length > 1 && e.people.length >= D.people.length;"

@@ -1,6 +1,6 @@
 // Today's hourly forecast from Open-Meteo (free, no API key), in the upstream dashboard's shape.
 const TTL_MS = 15 * 60 * 1000;
-let cache = null;
+const caches = new Map(); // query -> { at, data }; screens may have different locations
 
 // WMO weather codes -> the five icons the dashboard has (sun, moon, partly, cloud, rain).
 function icon(code, isDay) {
@@ -12,7 +12,6 @@ function icon(code, isDay) {
 }
 
 export async function loadWeather(cfg) {
-  if (cache && Date.now() - cache.at < TTL_MS) return cache.data;
   const q = new URLSearchParams({
     latitude: cfg.location.latitude,
     longitude: cfg.location.longitude,
@@ -24,6 +23,9 @@ export async function loadWeather(cfg) {
     timezone: cfg.timezone,
     forecast_days: '1',
   });
+  const key = q.toString();
+  const cache = caches.get(key);
+  if (cache && Date.now() - cache.at < TTL_MS) return cache.data;
   try {
     const res = await fetch((process.env.OPEN_METEO_URL || 'https://api.open-meteo.com/v1/forecast') + '?' + q, { signal: AbortSignal.timeout(10000) });
     if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -40,7 +42,7 @@ export async function loadWeather(cfg) {
       c: h.weather_code.slice(0, 24).map((c, i) => icon(c, h.is_day[i])),
       p: h.precipitation_probability.slice(0, 24).map((p) => p || 0),
     };
-    cache = { at: Date.now(), data };
+    caches.set(key, { at: Date.now(), data });
     return data;
   } catch (e) {
     console.warn('[weather] Open-Meteo failed:', e.message);

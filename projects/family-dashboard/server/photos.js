@@ -15,8 +15,8 @@ const MAX_PHOTOS = 600;
 const RESCAN_MS = 30 * 60 * 1000;
 const CACHE_DIR = process.env.CACHE_DIR || '/data/cache';
 
-let index = null; // { at, list: [{ rel, ...meta }] }
-let scanning = null;
+// One index per folder and set of people: screens can show different folders.
+const indexes = new Map(); // key -> { at, list: [{ rel, ...meta }], scanning }
 
 async function walk(dir, base, out) {
   let entries;
@@ -90,15 +90,18 @@ export async function listPhotos(cfg) {
   const dir = cfg.photos.dir;
   if (!dir) return [];
   const peopleIds = cfg.people.map((p) => p.id);
-  const stale = !index || Date.now() - index.at > RESCAN_MS;
-  if (stale && !scanning) {
-    scanning = scan(dir, peopleIds)
-      .then((list) => { index = { at: Date.now(), list }; })
+  const key = [dir, ...peopleIds].join('|');
+  if (!indexes.has(key)) indexes.set(key, { at: 0, list: null, scanning: null });
+  const index = indexes.get(key);
+  const stale = !index.list || Date.now() - index.at > RESCAN_MS;
+  if (stale && !index.scanning) {
+    index.scanning = scan(dir, peopleIds)
+      .then((list) => { index.at = Date.now(); index.list = list; })
       .catch((e) => console.warn('[photos] scan failed:', e.message))
-      .finally(() => { scanning = null; });
+      .finally(() => { index.scanning = null; });
   }
-  if (!index && scanning) await scanning; // first request waits for the first scan
-  return (index ? index.list : []).map((p) => ({
+  if (!index.list && index.scanning) await index.scanning; // first request waits for the first scan
+  return (index.list || []).map((p) => ({
     seed: '/api/photo/' + p.rel.split(path.sep).map(encodeURIComponent).join('/'),
     o: p.o, date: p.date, place: p.place, from: p.from, tag: p.tag,
   }));

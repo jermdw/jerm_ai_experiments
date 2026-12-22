@@ -118,6 +118,11 @@ Turn a 15.6" Frameo photo frame into a family wall dashboard with live calendars
 - **Live data server**: [`projects/family-dashboard`](projects/family-dashboard/) serves the dashboard at `family.lab.seavy.dev` with Google Calendar (secret iCal), Open-Meteo weather, Home Assistant presence and controls, chores and shopping on HA to-do lists, and NAS photos. Tokens stay on the server.
 - **Security & undo**: Closing Wi-Fi ADB, why the no-prompt root matters, and an undo table.
 
+### 🧭 [Three Dashboards: Salon, Office and Kitchen](guides/three-dashboards-plan.md)
+The plan for three wall screens with their own content, all served by the one family dashboard server.
+- **One server, separate screens**: Each has its own address, layout, calendars and devices, on its own domain such as `salon.lab.seavy.dev`.
+- **Order of work and open questions** for the salon frame, the office frame and the Skylight in the kitchen.
+
 ---
 
 ## 🧪 Projects
@@ -148,7 +153,8 @@ An AWTRIX NG app that shows today's soccer scores from the leagues you follow, a
 │   ├── closet-ups-nut.md          # Closet UPS + NUT ordered shutdown for the NAS and Proxmox
 │   ├── tc002-pomodoro-timer.md    # Ulanzi TC002 Pomodoro timer (AWTRIX NG Berry + HA MQTT)
 │   ├── tc002-now-playing.md       # Ulanzi TC002 Spotify now playing (HA Spotify + AWTRIX NG blueprint)
-│   └── family-dashboard-photo-frame.md # Pastigio FRAME156 photo frame as a family dashboard kiosk
+│   ├── family-dashboard-photo-frame.md # Pastigio FRAME156 photo frame as a family dashboard kiosk
+│   └── three-dashboards-plan.md   # Plan for the salon, office and kitchen dashboards
 ├── projects/
 │   └── family-dashboard/        # Live-data server for the photo-frame dashboard (Docker)
 ├── scripts/
