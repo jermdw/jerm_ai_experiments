@@ -272,8 +272,22 @@ export function createDashboard(cfg, ha, { state, save }) {
 
   async function setClimate(body) {
     if (!cfg.climate) return null;
-    if (body.mode) await ha.call('climate', 'set_hvac_mode', { entity_id: cfg.climate, hvac_mode: body.mode === 'auto' ? 'heat_cool' : body.mode });
-    if (body.set != null && body.mode !== 'off') await ha.call('climate', 'set_temperature', { entity_id: cfg.climate, temperature: Number(body.set) });
+    const entity_id = cfg.climate;
+    const s = (await ha.states()).get(entity_id);
+    const mode = body.mode === 'auto' ? 'heat_cool' : body.mode;
+    const newMode = mode && (!s || s.state !== mode);
+    if (newMode) await ha.call('climate', 'set_hvac_mode', { entity_id, hvac_mode: mode });
+    if (body.set == null || mode === 'off') return null;
+    const set = Number(body.set);
+    // Only the mode was tapped: the thermostat keeps its own target for each mode.
+    if (newMode && lastGood.climate && set === lastGood.climate.set) return null;
+    // heat_cool has two targets and ignores a single one. The dashboard shows the low one, so
+    // move both by the same amount and keep the gap between them.
+    const a = mode === 'heat_cool' ? ((newMode ? (await ha.states()).get(entity_id) : s) || {}).attributes || {} : {};
+    const temps = a.target_temp_low != null && a.target_temp_high != null
+      ? { target_temp_low: set, target_temp_high: a.target_temp_high + set - a.target_temp_low }
+      : { temperature: set };
+    await ha.call('climate', 'set_temperature', { entity_id, ...temps });
     return null;
   }
 
