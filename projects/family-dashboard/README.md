@@ -17,8 +17,8 @@ Setup, frame takeover and the full `config.json` reference are in the guide: [Fa
 | `web/screen-shell.js` | Applies each screen's sections, start view and idle times; `App.addView` |
 | `web/screens/<id>.js`, `<id>.css` | A screen's own sections and styles (optional, picked up automatically) |
 | `server/screens/<id>.js` | A screen's own server code (optional, picked up automatically) |
+| `examples/` | Config to copy for each screen. The salon one is explained in [Salon Dashboard](../../guides/salon-dashboard.md); `kitchen.json` is the Skylight kitchen screen |
 | `web/prepare-upstream.sh` | Small, checked edits to upstream: demo people, Fahrenheit, no demo clock, no-garage safety, real lock state on the night screen, a Chrome 95 build for the Skylight's older WebView |
-| `examples/` | Sample screen configs to paste under `"screens"` in `config.json` (`kitchen.json`: the Skylight kitchen screen) |
 | `test/` | A fake Home Assistant, calendar feed and Open-Meteo, plus a Playwright end-to-end test |
 
 ## How the data flows
@@ -116,12 +116,29 @@ sh web/prepare-upstream.sh /tmp/pfd/dashboard "$PWD/test/screens/web" && (cd /tm
 cd server && TZ=America/New_York CONFIG_PATH=../test/config.test.json HA_TOKEN=test-token \
   SCREENS_DIR=$PWD/../test/screens/server \
   PUBLIC_DIR=/tmp/pfd/dashboard/dist DATA_DIR=/tmp/fd-data CACHE_DIR=/tmp/fd-data/cache \
-  OPEN_METEO_URL=http://127.0.0.1:8123/v1/forecast PORT=8095 node server.js &
+  OPEN_METEO_URL=http://127.0.0.1:8123/v1/forecast ESPN_URL=http://127.0.0.1:8123/espn PORT=8095 node server.js &
 cd .. && node test/e2e.cjs http://localhost:8095 /tmp/shots   # needs Playwright
 node test/screens.cjs http://localhost:8095 /tmp/shots         # a second screen, and that nothing leaks between them
+node --test test/salon-privacy.test.mjs                         # what the salon screen may say about a client
+PUBLIC_DIR=/tmp/pfd/dashboard/dist node test/salon.cjs /tmp/shots  # the salon screen; starts its own servers
 ```
 
 `test/config.test.json` points `photos.dir` at `/tmp/fd-photos`; change it or create a few JPEGs there. The e2e test taps a light, the thermostat, a scene, play/pause, a chore, and adds and checks off shopping items, then checks each call reached the fake Home Assistant.
+
+## The office screen
+
+`/s/office/` is Jeremy's desk screen. Copy the `office` entry from [`examples/office.json`](examples/office.json) into `"screens"` in `config.json`. Its own settings are under `options`; leave a part out to switch it off.
+
+- **Desk:** the Pomodoro, six games that matter now, the calendar, and one line of homelab health. **Scores** and **Homelab** have the detail.
+- **`sports.leagues`:** ESPN league paths, as in [Matchday](https://github.com/jermdw/matchday#league-paths) (`football/nfl`, `soccer/eng.1`, `baseball/mlb`). A league with no games in the window is only named at the foot of Scores, so MLB can stay in the list all winter. College leagues show ranked teams plus every bowl and playoff game; use `{ "path": "football/college-football", "show": "all" }` for every game, or `"favorites"`.
+- **`sports.favorites`:** teams to put first, as `"football/nfl:ATL"`. A soccer club counts in every competition.
+- **`homelab`:** the LAN addresses of Gatus and Scrutiny from the [monitoring guide](../../guides/homelab-monitoring.md). Both are only read.
+- **`pomodoro`:** the frame has no timer of its own. It mirrors the Home Assistant entities of the [TC002 Pomodoro](../../guides/tc002-pomodoro-timer.md) and presses its buttons, so the clock, the Mac and the frame agree. `device` is the prefix of those entities; `minutes` is only used to draw the progress.
+- **Idle:** it stays on the desk by day. At night it dims to the clock after `idle.ambient` seconds, unless a session is running. `0` turns that off.
+
+Scores come from ESPN's undocumented public feeds, which can change without notice. The team logos load from ESPN's image server straight to the frame.
+
+Tests, with the servers above running: `node test/office.cjs http://localhost:8095 /tmp/shots`. The data parsing has its own, which need no servers: `node --test test/office.test.mjs`.
 
 ## Updating upstream
 

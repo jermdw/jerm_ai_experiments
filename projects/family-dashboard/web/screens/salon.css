@@ -1,0 +1,111 @@
+/* Salon screen: one page, no tabs. Stage is 800 tall and about 1422 wide on a 16:9 frame.
+   Target is Android WebView 106: no nesting, no color-mix(), no dvh. */
+.stage[data-screen="salon"] {
+  --paper: #E6ECEA;      /* porcelain */
+  --paper-2: #D3DDD9;
+  --card: #FFFFFF;
+  --ink: #12342D;        /* bottle green */
+  --ink-rgb: 18 52 45;
+  --ink-2: #2F4F48;
+  --mute: #55706A;
+  --line: #BDCBC6;
+  --copper: #A8431F;     /* only ever means "now" */
+  --glow: #FFD27A;       /* only ever means "light on" */
+  color: var(--ink);
+}
+/* With one section there is nothing to switch to, so the sidebar goes. */
+.stage[data-screen="salon"].is-single { grid-template-columns: 1fr; }
+.stage[data-screen="salon"].is-single > .rail { display: none; }
+.stage[data-screen="salon"].is-single > .toasts { left: 0; }
+.stage[data-screen="salon"] .amb-who,
+.stage[data-screen="salon"] .nt-lock { display: none; }
+
+.sl { height: 100%; display: grid; grid-template-columns: 410px 1fr 420px; }
+.sl button:focus-visible, .sl input:focus-visible { outline: 3px solid var(--copper); outline-offset: 2px; }
+.sl-h { font-size: 20px; font-weight: 700; color: var(--mute); }
+
+/* ---- the day: every appointment at its true length */
+.sl-day { background: var(--card); padding: 20px 20px 20px 24px; display: flex; flex-direction: column; min-height: 0; }
+.sl-dayhead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.sl-dayhead b { font-size: 26px; font-weight: 750; flex: 1; text-align: center; }
+.sl-dayhead button { width: 64px; height: 64px; display: grid; place-items: center; border-radius: 50%; }
+.sl-dayhead button:active { background: var(--paper-2); }
+.sl-allday { font-size: 18px; font-weight: 650; padding: 8px 14px; margin-bottom: 10px; background: var(--paper); border-radius: 8px; }
+.sl-track { position: relative; flex: 1; min-height: 0; }
+.sl-hour { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); font-size: 16px; font-weight: 600; color: var(--mute); }
+.sl-hour span { position: absolute; top: -10px; background: var(--card); padding-right: 8px; font-variant-numeric: tabular-nums; }
+.sl-appts { z-index: 1; position: absolute; top: 0; bottom: 0; left: 58px; right: 0; }
+.sl-ap {
+  position: absolute; overflow: hidden; padding: 5px 12px;
+  background: var(--ink); color: #fff; border: 1px solid var(--card); border-radius: 8px;
+  display: flex; flex-direction: column; justify-content: flex-start; line-height: 1.2; text-align: left;
+}
+.sl-ap b { font-size: 19px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sl-ap span { font-size: 16px; opacity: .85; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sl-ap.is-short { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding-top: 0; padding-bottom: 0; }
+.sl-ap.is-past { background: var(--paper-2); color: var(--ink-2); }
+.sl-ap.is-now { background: var(--copper); }
+.sl-ap.is-shown { background: #fff; color: var(--ink); border: 3px solid var(--ink); z-index: 2; }
+.sl-now { position: absolute; left: 50px; right: -20px; height: 3px; margin-top: -1px; background: var(--copper); pointer-events: none; }
+.sl-now::before { content: ''; position: absolute; left: -6px; top: -5px; width: 13px; height: 13px; border-radius: 50%; background: var(--copper); }
+.sl-none { position: absolute; left: 58px; right: 0; top: 40%; text-align: center; font-size: 22px; padding: 12px 0; background: var(--card); color: var(--mute); }
+
+/* ---- the middle: time left, then music */
+.sl-mid { padding: 28px 32px 24px; display: flex; flex-direction: column; min-width: 0; }
+.sl-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 22px; font-weight: 600; white-space: nowrap; }
+.sl-clock { font-size: 58px; line-height: 1; font-weight: 750; font-stretch: 75%; font-variant-numeric: tabular-nums; }
+.sl-clock small { font-size: 26px; margin-left: 6px; }
+.sl-wx { display: flex; align-items: center; gap: 10px; }
+.sl-hero { margin: auto 0; }
+.sl-lead { font-size: 30px; font-weight: 600; line-height: 1.2; }
+.sl-left { font-size: 210px; font-weight: 800; font-stretch: 62%; line-height: .86; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 14px 0 16px; white-space: nowrap; }
+.sl-left small { font-size: 54px; letter-spacing: 0; margin: 0 18px 0 8px; }
+.sl-left.is-running { color: var(--copper); }
+.sl-left.is-words { word-spacing: .12em; font-size: 84px; line-height: 1; white-space: normal; }
+.sl-then { font-size: 24px; line-height: 1.35; color: var(--ink-2); }
+
+.sl-music { border-top: 2px solid var(--ink); padding-top: 18px; }
+.sl-song { display: flex; align-items: center; gap: 16px; }
+.sl-song img { width: 84px; height: 84px; border-radius: 6px; object-fit: cover; background: var(--paper-2); }
+.sl-song div { flex: 1; min-width: 0; }
+.sl-song b, .sl-song span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sl-song b { font-size: 24px; font-weight: 700; }
+.sl-song span { font-size: 19px; color: var(--mute); }
+.sl-song button { width: 68px; height: 68px; display: grid; place-items: center; border-radius: 50%; }
+.sl-song button:active { background: var(--paper-2); }
+.sl-song button.sl-play { width: 84px; height: 84px; background: var(--ink); color: #fff; }
+.sl-vol { display: flex; align-items: center; gap: 14px; margin-top: 8px; font-size: 18px; font-weight: 600; }
+.sl-picks { display: flex; gap: 10px; margin-top: 8px; }
+.sl-picks button { flex: 1; min-height: 60px; padding: 0 10px; border: 2px solid var(--ink); border-radius: 10px; font-size: 18px; font-weight: 700; text-align: center; }
+.sl-picks button:active { background: var(--ink); color: #fff; }
+
+/* ---- the room: air and lights */
+.sl-room { background: var(--ink); color: #fff; padding: 26px 26px 24px; display: flex; flex-direction: column; min-height: 0; }
+.sl-room .sl-h { color: #B9CEC8; }
+.sl-air { display: grid; grid-template-columns: 88px 1fr 88px; align-items: center; text-align: center; margin: 10px 0 14px; }
+.sl-air button { width: 88px; height: 88px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .13); }
+.sl-air button:active { background: rgba(255, 255, 255, .3); }
+.sl-air strong { font-size: 104px; line-height: .9; font-weight: 800; font-stretch: 65%; font-variant-numeric: tabular-nums; }
+.sl-air.is-off strong { font-size: 64px; }
+.sl-modes { display: flex; gap: 8px; }
+.sl-modes button { flex: 1; min-height: 60px; border-radius: 10px; font-size: 19px; font-weight: 700; text-align: center; background: rgba(255, 255, 255, .13); }
+.sl-modes button.is-on { background: #fff; color: var(--ink); }
+.sl-lighthead { display: flex; align-items: center; justify-content: space-between; margin-top: 24px; border-top: 1px solid rgba(255, 255, 255, .3); padding-top: 12px; }
+.sl-lighthead button { min-height: 60px; padding: 0 0 0 20px; font-size: 19px; font-weight: 700; }
+.sl-lights { flex: 1; min-height: 0; overflow-y: auto; }
+.sl-light { display: grid; grid-template-columns: 1fr 146px; padding-right: 4px; gap: 16px; align-items: center; min-height: 72px; }
+.sl-light button { min-height: 64px; display: flex; align-items: center; gap: 12px; font-size: 21px; font-weight: 650; min-width: 0; }
+.sl-light button span { line-height: 1.15; }
+.sl-light.is-plain { grid-template-columns: 1fr auto; }
+.sl-light .i { padding: 8px; width: 46px; height: 46px; border-radius: 50%; background: rgba(255, 255, 255, .13); }
+.sl-light.is-on .i { background: var(--glow); color: var(--ink); }
+.sl-light.is-flaky { opacity: .55; }
+.sl-scenes { display: flex; gap: 8px; margin-top: 12px; }
+.sl-scenes button { flex: 1; min-height: 64px; border-radius: 10px; background: rgba(255, 255, 255, .13); font-size: 18px; font-weight: 700; text-align: center; }
+.sl-scenes button:active { background: var(--glow); color: var(--ink); }
+.sl-empty { font-size: 19px; line-height: 1.4; color: #B9CEC8; margin: 12px 0; }
+
+.sl input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 64px; background: transparent; flex: 1; touch-action: none; }
+.sl input[type=range]::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: currentColor; opacity: .85; }
+.sl input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 34px; height: 34px; margin-top: -12px; border-radius: 50%; background: #fff; border: 5px solid var(--ink); box-shadow: 0 0 0 2px #fff; }
+.sl-vol input::-webkit-slider-thumb { box-shadow: none; }

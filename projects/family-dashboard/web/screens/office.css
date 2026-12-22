@@ -1,0 +1,139 @@
+/* Home office screens. Stage is 800 px tall and about 1422 px wide on a 16:9 frame.
+   Same limits as upstream's CSS: WebView 106, no nesting, no color-mix(). */
+.of-desk {
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1fr 392px;
+  grid-template-rows: 92px 262px minmax(0, 1fr) 92px;
+  gap: 18px 24px;
+}
+.of-head { grid-column: 1 / 3; display: flex; align-items: flex-end; gap: 26px; padding-bottom: 12px; border-bottom: 3px solid var(--ink); }
+.of-focus { grid-column: 1; grid-row: 2; display: grid; }
+.of-scores { grid-column: 1; grid-row: 3 / 5; min-height: 0; cursor: pointer; }
+.of-agenda { grid-column: 2; grid-row: 2 / 4; overflow: hidden; }
+.of-lab-slot { grid-column: 2; grid-row: 4; display: grid; }
+
+.of-desk h2, .of-page h2 { font-size: 22px; font-weight: 800; font-stretch: 85%; }
+.of-empty { font-size: 19px; line-height: 1.4; color: var(--mute); padding: 16px 0; max-width: 46ch; }
+.of-focus > .of-empty { padding: 26px 30px; }
+
+/* ---- head */
+.of-clock { font-size: 100px; line-height: .76; letter-spacing: -.035em; display: flex; }
+.of-clock small { font-size: 22px; font-weight: 800; letter-spacing: .04em; line-height: 1; margin-left: 8px; }
+.of-date { font-size: 34px; line-height: .9; }
+.of-wx { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.of-wx b { font-size: 56px; line-height: .8; }
+.of-wx span { font-size: 18px; font-weight: 700; line-height: 1.25; }
+.of-wx small { display: block; font-size: 16px; font-weight: 400; color: var(--ink-2); }
+
+/* ---- timer: the block itself is the progress bar. Colours match the TC002 clock. */
+.of-timer {
+  --t: 122 117 107;
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; gap: 28px;
+  padding: 0 28px; border-radius: var(--r);
+  background: rgb(var(--t) / .2);
+}
+.of-timer.is-work { --t: 0 176 100; }
+.of-timer.is-break { --t: 255 190 40; }
+.of-timer.is-over { --t: 255 122 26; }
+.of-timer.is-idle, .of-timer.is-off { background: var(--paper-2); }
+.of-fill { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgb(var(--t)); transform-origin: 0 50%; }
+.of-timer.is-paused .of-fill { opacity: .45; }
+.of-time { position: relative; font-size: 200px; line-height: .74; letter-spacing: -.045em; min-width: 372px; }
+.of-timer-side { position: relative; flex: 1; min-width: 0; }
+.of-timer-title { font-size: 44px; line-height: 1; }
+.of-timer-sub { font-size: 19px; line-height: 1.3; margin-top: 6px; }
+.of-dots { display: flex; gap: 8px; margin: 16px 0 18px; }
+.of-dots i { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 2.5px var(--ink); }
+.of-dots i.is-done { background: var(--ink); }
+.of-acts { display: flex; gap: 8px; }
+.of-act {
+  min-height: 64px; padding: 0 18px; border-radius: 14px;
+  display: inline-flex; align-items: center; gap: 8px;
+  background: var(--card); font-size: 18px; font-weight: 800; font-stretch: 85%; white-space: nowrap;
+}
+.of-act:first-child { background: var(--ink); color: var(--paper); }
+.of-act:active { transform: scale(.96); }
+.of-act.is-holding { background: var(--alert); color: #fff; }
+
+/* ---- games */
+.of-games { height: 100%; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, 1fr); gap: 0 28px; }
+.of-game { display: flex; align-items: center; gap: 14px; padding: 8px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.of-games .of-game:nth-last-child(-n+2) { border-bottom: 0; }
+.of-teams { flex: 1; min-width: 0; display: grid; gap: 6px; }
+.of-team { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.of-team img, .of-nologo { width: 30px; height: 30px; object-fit: contain; flex: none; }
+.of-name { flex: 1; min-width: 0; font-size: 21px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.of-game.is-fav .of-name { font-weight: 800; }
+.of-name small { font-size: 15px; font-weight: 700; color: var(--mute); margin-right: 5px; }
+.of-rec { font-size: 16px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.of-score { font-size: 32px; line-height: .9; }
+.of-team.is-lost .of-name, .of-team.is-lost .of-score { color: var(--mute); }
+.of-status { width: 112px; flex: none; display: flex; flex-direction: column; gap: 2px; font-size: 16px; line-height: 1.2; }
+.of-status b { font-weight: 800; font-stretch: 85%; font-size: 17px; }
+.of-status span { color: var(--ink-2); }
+.of-status em { font-style: normal; font-size: 14px; color: var(--mute); }
+.of-live { color: #007A50; }
+.of-live::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 50%; background: currentColor; }
+
+/* ---- agenda */
+.of-agenda h2 { margin: 18px 0 4px; }
+.of-agenda h2:first-child { margin-top: 0; }
+.of-allday { font-size: 18px; padding: 6px 0; color: var(--ink-2); }
+.of-free { font-size: 24px; color: var(--mute); padding: 6px 0; }
+.of-ev { width: 100%; min-height: 56px; display: flex; gap: 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); }
+.of-ev-t { width: 84px; flex: none; font-size: 17px; font-weight: 700; font-stretch: 80%; font-variant-numeric: tabular-nums; }
+.of-ev-n { flex: 1; min-width: 0; font-size: 20px; font-weight: 600; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.of-ev-n small { display: block; font-size: 16px; font-weight: 400; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; }
+.of-ev.is-now { background: var(--ink); color: var(--paper); border-radius: 12px; padding: 10px 14px; border-top: 0; }
+.of-ev.is-now small { color: var(--paper-2); }
+
+/* ---- homelab, on the desk */
+.of-lab { width: 100%; display: flex; align-items: center; gap: 14px; padding: 0 18px; border-radius: var(--r); background: var(--paper-2); }
+.of-lab span { min-width: 0; }
+.of-lab b { display: block; font-size: 21px; font-weight: 800; }
+.of-lab small { display: block; font-size: 16px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.of-lab.is-ok .i { color: #007A50; }
+.of-lab.is-warn { background: var(--amber); }
+.of-lab.is-bad { background: #C81E17; color: #fff; }
+.of-lab.is-warn small, .of-lab.is-bad small { color: inherit; }
+
+/* ---- full pages */
+.of-page { height: 100%; display: flex; flex-direction: column; }
+.of-leagues { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(300px, 1fr); gap: 32px; overflow-x: auto; }
+.of-league { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+.of-league h2 { font-size: 26px; padding-bottom: 10px; border-bottom: 3px solid var(--ink); }
+.of-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.of-league .of-game { padding: 12px 0; gap: 10px; }
+.of-league .of-status { width: 84px; }
+.of-foot { padding-top: 12px; font-size: 16px; color: var(--ink-2); }
+
+.of-lab-head { display: flex; align-items: baseline; gap: 20px; padding-bottom: 12px; border-bottom: 3px solid var(--ink); }
+.of-lab-head h1 { font-size: 56px; line-height: 1; }
+.of-lab-head p { font-size: 19px; color: var(--ink-2); }
+.of-lab-head.is-bad h1 { color: #C81E17; }
+.of-lab-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 340px; gap: 44px; padding-top: 14px; }
+.of-groups, .of-drives { overflow-y: auto; min-height: 0; }
+.of-groups h2 { font-size: 18px; margin: 10px 0 2px; }
+.of-svc { display: grid; grid-template-columns: minmax(0, 1fr) 272px 84px 66px; gap: 18px; align-items: center; min-height: 33px; font-size: 18px; }
+.of-svc--head { font-size: 15px; color: var(--mute); min-height: 22px; }
+.of-svc-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.of-svc-n small { display: block; font-size: 14px; overflow: hidden; text-overflow: ellipsis; }
+.of-svc-v, .of-svc-u { text-align: right; font-variant-numeric: tabular-nums; }
+.of-svc-u { color: var(--ink-2); }
+.of-svc.is-down { color: #C81E17; font-weight: 800; padding: 4px 0; }
+.of-ticks { display: flex; gap: 2px; justify-content: flex-end; }
+.of-ticks i { flex: 0 0 7px; height: 18px; border-radius: 2px; background: #9CC9B5; }
+.of-ticks i.is-bad { background: #C81E17; height: 24px; margin: -3px 0; }
+.of-drives h2 { margin-bottom: 4px; }
+.of-drive { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.of-drive > span { min-width: 0; }
+.of-drive b { font-size: 19px; }
+.of-drive small { display: block; font-size: 16px; color: var(--ink-2); }
+.of-drive-v { text-align: right; flex: none; }
+.of-drive-v .num { font-size: 24px; line-height: 1; }
+.of-drive.is-bad .of-drive-v small { color: #C81E17; font-weight: 700; }
+
+/* Upstream's night clock always says "House locked · alarm armed"; nothing checks that here. */
+.stage[data-screen="office"] .nt-lock { display: none; }
