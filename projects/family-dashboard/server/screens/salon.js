@@ -10,6 +10,8 @@ export default function ({ cfg, ha, options }) {
   if (!(open >= 0 && close <= 24 && open < close)) throw new Error('"options.open" and "options.close" must be hours, such as 9 and 18');
   const picks = options.playlists || [];
   for (const p of picks) if (!p.name || !p.id) throw new Error('each entry in "options.playlists" needs a "name" and an "id"');
+  const placeholders = options.placeholders || []; // lights not in Home Assistant yet: names only
+  if (!Array.isArray(placeholders) || placeholders.some((n) => typeof n !== 'string')) throw new Error('"options.placeholders" must be a list of names');
   const player = cfg.media && (cfg.media.entity || cfg.media);
   const feeds = [...cfg.people.flatMap((p) => p.calendars), ...cfg.familyCalendars];
 
@@ -35,7 +37,7 @@ export default function ({ cfg, ha, options }) {
       dims[spec.id] = spec.entity.startsWith('light.') && ((s && s.attributes.supported_color_modes) || []).some((m) => m !== 'onoff' && m !== 'unknown');
     }
     data.extra = {
-      open, close, modes, volume, dims,
+      open, close, modes, volume, dims, placeholders,
       picks: picks.map((p) => p.name),
       calendar: !feeds.length ? 'none' : feeds.every(feedLoaded) ? 'ok' : 'error',
       climate: status(cfg.climate, ac),
