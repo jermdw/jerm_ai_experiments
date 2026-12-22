@@ -87,6 +87,8 @@
 .sl-air button:active { background: rgba(255, 255, 255, .3); }
 .sl-air strong { font-size: 104px; line-height: .9; font-weight: 800; font-stretch: 65%; font-variant-numeric: tabular-nums; }
 .sl-air.is-off strong { font-size: 64px; }
+.sl-air.is-range strong { font-size: 54px; white-space: nowrap; }
+.sl-air.is-range small { font-size: 20px; margin: 0 6px; vertical-align: 9px; }
 .sl-modes { display: flex; gap: 8px; }
 .sl-modes button { flex: 1; min-height: 60px; border-radius: 10px; font-size: 19px; font-weight: 700; text-align: center; background: rgba(255, 255, 255, .13); }
 .sl-modes button.is-on { background: #fff; color: var(--ink); }
