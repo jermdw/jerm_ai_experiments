@@ -41,7 +41,7 @@ A refresh waits until nobody has touched the screen for 8 seconds and no sheet i
 
 ## Several screens from one server
 
-One container serves every wall screen. The top level of `config.json` is the **default** screen at `/`. Each entry under `"screens"` is another one at `/s/<id>/`, and that address is what its kiosk opens. The plan for the three screens in the house is in [Three Dashboards](../../guides/three-dashboards-plan.md).
+One container serves every wall screen. The top level of `config.json` is the **default** screen at `/`. Each entry under `"screens"` is another one at `/s/<id>/`. A domain whose first part is the screen's id opens it too: `salon.lab.seavy.dev` goes to `/s/salon/`, as long as the proxy passes the original `Host` header (Nginx Proxy Manager does). The plan for the three screens in the house is in [Three Dashboards](../../guides/three-dashboards-plan.md).
 
 ```json
 "screens": {
