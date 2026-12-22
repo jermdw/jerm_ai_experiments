@@ -182,7 +182,7 @@ On boot (and whenever Home Assistant publishes `online` to `homeassistant/status
 
 - `sensor.tc002_pomodoro_state` — `idle`, `work`, `short_break`, `long_break`, `paused`
 - `sensor.tc002_pomodoro_remaining` — `MM:SS` or `+MM:SS` (updated on state changes and every 15 seconds while running)
-- `sensor.tc002_pomodoro_completed` — Completed work sessions count
+- `sensor.tc002_pomodoro_completed_sessions` — Completed work sessions count
 - `button.tc002_pomodoro_start_pause` — Toggles Start / Pause
 - `button.tc002_pomodoro_skip_phase` — Skips / finishes the current phase
 - `button.tc002_pomodoro_reset` — Resets / abandons the session
