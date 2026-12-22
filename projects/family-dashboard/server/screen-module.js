@@ -12,12 +12,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const DIR = process.env.SCREENS_DIR || path.join(import.meta.dirname, 'screens');
+// SCREENS_DIR is a second place to look, used by the tests.
+const DIRS = [path.join(import.meta.dirname, 'screens'), process.env.SCREENS_DIR].filter(Boolean);
 
 export async function loadScreenModule(cfg, ha) {
-  const file = path.join(DIR, cfg.id + '.js');
+  const file = DIRS.map((dir) => path.join(dir, cfg.id + '.js')).find((f) => fs.existsSync(f));
   const none = { transform: (d) => d, reads: {}, actions: {} };
-  if (!fs.existsSync(file)) return none;
+  if (!file) return none;
   const create = (await import(pathToFileURL(file))).default;
   return { ...none, ...(await create({ cfg, ha, options: cfg.options })) };
 }
