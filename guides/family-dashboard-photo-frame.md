@@ -299,6 +299,8 @@ All from the Mac, in the upstream clone.
 
 ## Part 8: Connecting your family's data
 
+> The same server can run more screens, each with its own layout, calendars and devices. See [Three Dashboards](three-dashboards-plan.md).
+
 Everything is set in `/opt/family-dashboard/config.json` ([example](https://github.com/jermdw/jerm_ai_experiments/blob/main/projects/family-dashboard/config.example.json)). Any section you leave out simply stays empty. Restart the container after editing.
 
 ### People and calendars

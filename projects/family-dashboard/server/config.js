@@ -1,4 +1,8 @@
 // Loads config.json and fills in defaults. Secrets come from the environment, never from the file.
+//
+// The top level of config.json is the "default" screen, served at /. Each entry in "screens" is
+// another one, served at /s/<id>/. A screen starts from the top level and replaces, whole, every
+// section it names (null or [] switches a section off). See the README for the reference.
 import fs from 'node:fs';
 
 const CONFIG_PATH = process.env.CONFIG_PATH || '/config/config.json';
@@ -20,13 +24,53 @@ function inkFor(rgb) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? '#111111' : '#FFFFFF';
 }
 
-export function loadConfig() {
-  const raw = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+// Upstream's own screens, in rail order. A screen module can add more (App.addView).
+const DEFAULT_VIEWS = ['home', 'calendar', 'tasks', 'shopping', 'photos', 'control', 'agents'];
+
+// A screen lists people by id ("jeremy"), or as objects. An object whose id is in the top-level
+// "people" changes only the fields it names; that change stays on this screen.
+function screenPeople(shared, list, id) {
+  return list.map((p) => {
+    const pid = typeof p === 'string' ? p : p.id;
+    const base = shared.find((x) => x.id === pid);
+    if (typeof p === 'string' && !base) throw new Error(`screen "${id}": no person "${p}" in the top-level "people"`);
+    return { ...base, ...(typeof p === 'string' ? {} : p) };
+  });
+}
+
+// Returns Map(id -> config); "default" is always there and always first.
+export function loadScreens(raw = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'))) {
+  const { screens = {}, ...shared } = raw;
+  const out = new Map([['default', buildConfig('default', shared)]]);
+  for (const [id, over] of Object.entries(screens)) {
+    if (!/^[a-z0-9-]+$/.test(id) || id === 'default') throw new Error(`screen "${id}": use lowercase letters, digits and - (and not "default")`);
+    if (over.homeAssistant) throw new Error(`screen "${id}": "homeAssistant" can only be set at the top level`);
+    // options, title, views, start and idle describe one screen, so they are never inherited.
+    const { options, title, views, start, idle, ...base } = shared;
+    const merged = { ...base, ...over };
+    if (over.people) merged.people = screenPeople(shared.people || [], over.people, id);
+    try { out.set(id, buildConfig(id, merged)); } catch (e) { throw new Error(`screen "${id}": ${e.message}`); }
+  }
+  return out;
+}
+
+function buildConfig(id, raw) {
+  const hideAgents = raw.hideAgents !== false;
+  const views = raw.views || DEFAULT_VIEWS.filter((v) => v !== 'agents' || !hideAgents);
+  if (!Array.isArray(views) || !views.length) throw new Error('"views" must list at least one view');
+  const start = raw.start || views[0];
+  if (!views.includes(start)) throw new Error(`"start" is "${start}", which is not in "views"`);
   const cfg = {
+    id,
+    title: raw.title || 'Home HQ',
+    views,
+    start,
+    idle: { home: 60, ambient: 120, ...(raw.idle || {}) },
+    options: raw.options || {},
     timezone: raw.timezone || process.env.TZ || 'America/New_York',
     location: { latitude: 33.2985, longitude: -84.5541, ...(raw.location || {}) },
     units: { temperature: 'fahrenheit', wind: 'mph', ...(raw.units || {}) },
-    hideAgents: raw.hideAgents !== false,
+    hideAgents,
     familyCalendars: raw.familyCalendars || [],
     addEventsTo: raw.addEventsTo || null,
     homeAssistant: {
