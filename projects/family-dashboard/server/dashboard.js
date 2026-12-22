@@ -103,8 +103,12 @@ export function createDashboard(cfg, ha, { state, save }) {
 
   function presenceFor(p, states) {
     if (!p.person) return { home: true, status: 'Home' };
-    const s = states && states.get(p.person);
-    if (!s) return lastGood.presence.get(p.id) || { home: true, status: 'Home' };
+    // No states at all means Home Assistant didn't answer: keep the last known presence.
+    if (!states) return lastGood.presence.get(p.id) || { home: true, status: '', unknown: true };
+    const s = states.get(p.person);
+    // Home Assistant answered but has no such entity (a typo, or a person not set up yet):
+    // show no status rather than claiming they are home.
+    if (!s) return { home: true, status: '', unknown: true };
     const v = s.state === 'home'
       ? { home: true, status: 'Home' }
       : { home: false, status: s.state === 'not_home' ? 'Away' : s.state.replace(/^\w/, (c) => c.toUpperCase()) };
