@@ -33,6 +33,17 @@
       "rooms": [{ "name": "Den", "devices": ["light.porch"] }],
       "cameras": [], "scenes": [], "chores": null, "shopping": null,
       "options": { "greeting": "Hello Sam" }
+    },
+    "office": {
+      "title": "Office",
+      "views": ["desk", "calendar", "scores", "lab", "control"],
+      "idle": { "home": 120, "ambient": 120 },
+      "people": ["jeremy"],
+      "familyCalendars": [], "cameras": [], "chores": null, "shopping": null,
+      "options": {
+        "sports": { "leagues": ["football/nfl", "football/college-football", "soccer/eng.1", "soccer/uefa.champions", "soccer/uefa.europa", "baseball/mlb"] },
+        "homelab": { "gatus": "http://127.0.0.1:8123", "scrutiny": "http://127.0.0.1:8123" }
+      }
     }
   }
 }

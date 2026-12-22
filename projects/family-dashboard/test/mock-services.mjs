@@ -8,7 +8,7 @@ const PORT = +(process.env.MOCK_PORT || 8123);
 const TOKEN = 'test-token';
 const calls = [];
 
-const st = (entity_id, state, attributes = {}) => ({ entity_id, state, attributes });
+const st = (entity_id, state, attributes = {}) => ({ entity_id, state, attributes, last_updated: new Date().toISOString() });
 const states = new Map([
   st('person.jeremy', 'home', { friendly_name: 'Jeremy' }),
   st('person.sam', 'Work', { friendly_name: 'Sam' }),
@@ -21,6 +21,9 @@ const states = new Map([
   st('climate.downstairs', 'heat', { friendly_name: 'Downstairs', current_temperature: 68, temperature: 70, current_humidity: 41 }),
   st('media_player.kitchen', 'playing', { friendly_name: 'Kitchen speaker', media_title: 'Blue Christmas', media_artist: 'Elvis Presley', entity_picture: '/api/media_player_proxy/media_player.kitchen?token=x' }),
   st('camera.porch', 'idle', { friendly_name: 'Porch' }),
+  st('sensor.tc002_pomodoro_state', 'work', { friendly_name: 'TC002 Pomodoro State' }),
+  st('sensor.tc002_pomodoro_remaining', '16:24'),
+  st('sensor.tc002_pomodoro_completed', '2'),
   st('scene.movie_night', 'scening', { friendly_name: 'Movie night' }),
 ].map((s) => [s.entity_id, s]));
 
@@ -83,6 +86,7 @@ const PIXEL = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP///////////////////
 function service(domain, service, data) {
   calls.push({ domain, service, data });
   const s = states.get(data.entity_id);
+  if (domain === 'button') pressTimer(data.entity_id);
   if (domain === 'light' || domain === 'homeassistant') {
     s.state = service === 'turn_on' ? 'on' : 'off';
     if (data.brightness_pct) s.attributes.brightness = Math.round(data.brightness_pct * 2.55);
@@ -106,10 +110,69 @@ function service(domain, service, data) {
   return null;
 }
 
+// The Pomodoro's Home Assistant entities, close enough to the real clock for the office screen.
+let timer = { state: 'work', endsAt: Date.now() + 984e3, left: 984, completed: 2 };
+function setTimer(t) {
+  timer = { ...timer, ...t };
+  const left = timer.state === 'paused' || timer.state === 'idle' ? timer.left : Math.round((timer.endsAt - Date.now()) / 1000);
+  const a = Math.abs(left);
+  for (const [k, v] of [['state', timer.state], ['remaining', (left < 0 ? '+' : '') + pad(Math.floor(a / 60)) + ':' + pad(a % 60)], ['completed', String(timer.completed)]]) {
+    const s = states.get('sensor.tc002_pomodoro_' + k);
+    s.state = v;
+    s.last_updated = new Date().toISOString();
+  }
+}
+setInterval(() => setTimer({}), 15000).unref();
+function pressTimer(entity) {
+  const left = Math.round((timer.endsAt - Date.now()) / 1000);
+  const run = (state, sec) => setTimer({ state, endsAt: Date.now() + sec * 1000 });
+  if (/reset/.test(entity)) return setTimer({ state: 'idle', left: 1500 });
+  if (/skip/.test(entity)) { timer.completed++; return run('short_break', 300); }
+  if (timer.state === 'idle' || timer.state === 'paused') return run('work', timer.left);
+  return setTimer({ state: 'paused', left });
+}
+
+// Gatus and Scrutiny (homelab-monitoring guide). GET /_lab?down=1 breaks a service and a drive.
+let labDown = false;
+const SERVICES = { media: ['Jellyfin', 'Seerr'], downloads: ['qBittorrent VPN connection', 'Sonarr', 'Radarr', 'Prowlarr'], storage: ['NAS reachable', 'NAS web UI', 'media files readable'], infrastructure: ['Lab HTTPS (NPM + certificate)', 'AdGuard DNS answers lab names', 'Proxmox', 'Home Assistant', 'Tailscale router'] };
+function gatus() {
+  return Object.entries(SERVICES).flatMap(([group, names]) => names.map((name, i) => ({
+    name, group, key: (group + '_' + name).toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+    results: Array.from({ length: 30 }, (_, n) => {
+      const success = !(name === 'Radarr' && n === 11) && !(labDown && name === 'Sonarr' && n > 23);
+      return { success, duration: (4 + i * 9 + (n % 5)) * 1e6, timestamp: new Date(Date.now() - (29 - n) * 60e3).toISOString(), conditionResults: [{ condition: success ? '[STATUS] == 200' : '[STATUS] (0) == 200', success }], ...(success ? {} : { errors: ['connection refused'] }) };
+    }),
+  })));
+}
+function scrutiny() {
+  const d = (id, host_id, model_name, capacity, temp, power_on_hours, device_status = 0) => [id, { device: { wwn: id, device_name: id, host_id, model_name, capacity, device_status, archived: false }, smart: { temp, power_on_hours, collector_date: new Date().toISOString() } }];
+  return { success: true, data: { summary: Object.fromEntries([d('sda', 'proxmox', 'SATA SSD', 512e9, 36, 4100), d('sdb', 'nas', 'HGST 6TB', 6e12, 39, 57100, labDown ? 2 : 0), d('sdc', 'nas', 'HGST 6TB', 6e12, 41, 57300), d('sdd', 'nas', 'HGST 6TB', 6e12, 40, 56800)]) } };
+}
+
+// ESPN scoreboards: an NFL day with one live, one upcoming and one finished game. Other leagues are quiet.
+function espn(league, day) {
+  const d = new Date();
+  if (league !== 'football/nfl' || day !== icsDate(d)) return { events: [] };
+  const g = (id, state, detail, offsetMin, home, away) => ({ id, date: new Date(+d + offsetMin * 60e3).toISOString(), competitions: [{
+    status: { type: { state, name: 'STATUS', shortDetail: detail } }, broadcasts: [{ names: ['CBS'] }],
+    competitors: [[home, 'home'], [away, 'away']].map(([[abbreviation, shortDisplayName, score, winner], homeAway]) => ({ homeAway, score, winner, records: [{ summary: '8-6' }], team: { abbreviation, shortDisplayName } })),
+  }] });
+  return { events: [
+    g('1', 'post', 'Final', -300, ['BUF', 'Bills', '34', true], ['CHI', 'Bears', '28', false]),
+    g('2', 'pre', '', 1, ['ATL', 'Falcons', '0'], ['TB', 'Buccaneers', '0']),
+    g('3', 'in', '8:21 - 3rd', -90, ['GB', 'Packers', '21'], ['MIA', 'Dolphins', '17']),
+  ] };
+}
+
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
   if (url.pathname === '/_calls') return send(200, calls);
+  if (url.pathname.startsWith('/espn/')) return send(200, espn(url.pathname.slice(6).replace(/\/scoreboard$/, ''), url.searchParams.get('dates')));
+  if (url.pathname === '/_lab') { labDown = url.searchParams.get('down') === '1'; return send(200, { labDown }); }
+  if (url.pathname === '/api/v1/endpoints/statuses') return send(200, gatus());
+  if (/^\/api\/v1\/endpoints\/[^/]+\/uptimes\/7d$/.test(url.pathname)) return send(200, /radarr/.test(url.pathname) ? '0.998700' : '1.000000', 'text/plain');
+  if (url.pathname === '/api/summary') return send(200, scrutiny());
   if (url.pathname.startsWith('/ical/')) return send(200, ics(url.pathname.split('/')[2]), 'text/calendar');
   if (url.pathname === '/v1/forecast') return send(200, weather());
   if (req.headers.authorization !== 'Bearer ' + TOKEN) return send(401, { message: 'Unauthorized' });
