@@ -3,17 +3,49 @@
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { loadConfig } from './config.js';
+import { loadScreens } from './config.js';
 import { createHA } from './ha.js';
-import { createDashboard } from './dashboard.js';
+import { createDashboard, createStore, dailyReset } from './dashboard.js';
 import { photoFile } from './photos.js';
+import { loadScreenModule } from './screen-module.js';
 
 const PORT = +(process.env.PORT || 8080);
 const PUBLIC_DIR = path.resolve(process.env.PUBLIC_DIR || '/app/public');
 
-const cfg = loadConfig();
-const ha = createHA(cfg.homeAssistant);
-const dash = createDashboard(cfg, ha);
+const configs = loadScreens();
+const ha = createHA(configs.get('default').homeAssistant);
+const store = createStore();
+
+// Each screen gets its own dashboard, so its calendars, devices and actions stay its own.
+const screens = new Map();
+for (const [id, cfg] of configs) {
+  const dash = createDashboard(cfg, ha, store);
+  const mod = await loadScreenModule(cfg, ha);
+  let building = null;
+  screens.set(id, {
+    cfg,
+    dash,
+    mod,
+    // Single in-flight build shared by concurrent requests (the frame plus any browser).
+    data() {
+      if (!building) {
+        // If a module's transform fails the request fails: it may be what removes private details.
+        building = dash.build().then((d) => mod.transform(d)).finally(() => { building = null; });
+      }
+      return building;
+    },
+    actions: {
+      '/api/device': dash.setDevice,
+      '/api/climate': dash.setClimate,
+      '/api/media': dash.setMedia,
+      '/api/scene': dash.scene,
+      '/api/chore': dash.chore,
+      '/api/stars': dash.setStars,
+      '/api/grocery': dash.grocery,
+      '/api/event': dash.addEvent,
+    },
+  });
+}
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -40,24 +72,6 @@ async function readBody(req) {
   return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
 }
 
-// Single in-flight build shared by concurrent requests (the frame plus any browser).
-let building = null;
-function buildOnce() {
-  if (!building) building = dash.build().finally(() => { building = null; });
-  return building;
-}
-
-const ACTIONS = {
-  '/api/device': dash.setDevice,
-  '/api/climate': dash.setClimate,
-  '/api/media': dash.setMedia,
-  '/api/scene': dash.scene,
-  '/api/chore': dash.chore,
-  '/api/stars': dash.setStars,
-  '/api/grocery': dash.grocery,
-  '/api/event': dash.addEvent,
-};
-
 async function serveStatic(req, res, pathname) {
   let rel = decodeURIComponent(pathname);
   if (rel.endsWith('/')) rel += 'index.html';
@@ -76,14 +90,35 @@ async function serveStatic(req, res, pathname) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
-  const p = url.pathname;
+  let p = url.pathname;
+  let screen = screens.get('default');
   try {
     if (p === '/healthz') return json(res, 200, { ok: true });
-    if (p === '/api/data' && req.method === 'GET') return json(res, 200, await buildOnce());
 
-    if (ACTIONS[p] && req.method === 'POST') {
+    // /s/<id>/… is another screen; the rest of the path means the same as it does at the root.
+    const m = p.match(/^\/s\/([^/]*)(\/.*)?$/);
+    if (m) {
+      screen = screens.get(m[1]);
+      if (!screen) return send(res, 404, `No screen called "${m[1].replace(/[^\w-]/g, '')}". Add it under "screens" in config.json and restart.`, { 'Content-Type': 'text/plain; charset=utf-8' });
+      if (!m[2]) return send(res, 302, '', { Location: `/s/${m[1]}/` });
+      p = m[2];
+    }
+    const { cfg, actions, mod } = screen;
+
+    if (p === '/api/data' && req.method === 'GET') return json(res, 200, await screen.data());
+
+    // Extra endpoints from server/screens/<id>.js
+    if (p.startsWith('/api/screen/')) {
+      const name = p.slice('/api/screen/'.length);
+      const table = req.method === 'GET' ? mod.reads : req.method === 'POST' ? mod.actions : {};
+      if (!Object.hasOwn(table, name)) return json(res, 404, { error: 'not found' });
+      const out = await table[name](req.method === 'GET' ? Object.fromEntries(url.searchParams) : await readBody(req));
+      return json(res, 200, out ?? { ok: true });
+    }
+
+    if (actions[p] && req.method === 'POST') {
       const body = await readBody(req);
-      const out = await ACTIONS[p](body);
+      const out = await actions[p](body);
       return json(res, 200, out && !Array.isArray(out) && out.id !== undefined ? out : { ok: true });
     }
 
@@ -114,7 +149,7 @@ const server = http.createServer(async (req, res) => {
     return serveStatic(req, res, p);
   } catch (e) {
     const status = e.status || 502;
-    if (status >= 500) console.warn(`[${req.method} ${p}]`, e.message);
+    if (status >= 500) console.warn(`[${req.method} ${url.pathname}]`, e.message);
     return json(res, status, { error: e.message });
   }
 });
@@ -125,8 +160,9 @@ async function fetchArt(u) {
   return { type: r.headers.get('content-type') || 'image/jpeg', body: Buffer.from(await r.arrayBuffer()) };
 }
 
-setInterval(() => dash.dailyReset().catch((e) => console.warn('[chores] reset failed:', e.message)), 60 * 1000);
+setInterval(() => dailyReset([...screens.values()], ha, store).catch((e) => console.warn('[chores] reset failed:', e.message)), 60 * 1000);
 
 server.listen(PORT, () => {
-  console.log(`family dashboard on :${PORT} · Home Assistant ${ha.enabled ? cfg.homeAssistant.url : 'off'} · ${cfg.people.length} people`);
+  const { cfg } = screens.get('default');
+  console.log(`family dashboard on :${PORT} · Home Assistant ${ha.enabled ? cfg.homeAssistant.url : 'off'} · ${cfg.people.length} people · screens: ${[...screens.keys()].join(', ')}`);
 });

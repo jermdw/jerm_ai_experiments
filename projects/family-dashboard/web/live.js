@@ -6,6 +6,13 @@
   var D = window.DATA;
   var MOCK_PHOTOS = D.photos;
 
+  // Which screen this is comes from the address (/s/salon/ -> "salon", / -> "default"), so it is
+  // known even when the server can't be reached.
+  var m = location.pathname.match(/^\/s\/([a-z0-9-]+)(\/|$)/);
+  var SCREEN = m ? m[1] : 'default';
+  var PREFIX = m ? '/s/' + m[1] : '';
+  function url(path) { return PREFIX + '/api/' + path; }
+
   function localDate(ymd) {
     var p = ymd.split('-');
     return new Date(+p[0], +p[1] - 1, +p[2]);
@@ -22,6 +29,7 @@
 
   function apply(d) {
     D.live = d.live;
+    D.extra = d.extra || {}; // whatever this screen's server module added
     D.people = d.people;
     D.ALL = d.ALL;
     D.events = d.events.map(function (e) {
@@ -52,13 +60,13 @@
     D.photos = d.photos && d.photos.length ? d.photos : MOCK_PHOTOS;
   }
 
-  window.LIVE = { apply: apply, ok: false, categorize: categorize };
+  window.LIVE = { apply: apply, ok: false, categorize: categorize, screen: SCREEN, prefix: PREFIX, url: url };
 
   // Up to ~10 s at startup (Wi-Fi often comes up after the kiosk on these frames).
   async function first() {
     for (var i = 0; i < 5; i++) {
       try {
-        var r = await fetch('/api/data', { cache: 'no-store' });
+        var r = await fetch(url('data'), { cache: 'no-store' });
         if (r.ok) { apply(await r.json()); window.LIVE.ok = true; return; }
       } catch (e) { /* retry */ }
       await new Promise(function (res) { setTimeout(res, 2000); });

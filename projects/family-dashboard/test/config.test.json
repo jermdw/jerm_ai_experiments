@@ -22,5 +22,17 @@
     { "id": "kroger", "name": "Kroger", "list": "todo.shopping_list" },
     { "id": "costco", "name": "Costco", "list": "todo.costco" }
   ] },
-  "photos": { "dir": "/tmp/fd-photos" }
+  "photos": { "dir": "/tmp/fd-photos" },
+  "screens": {
+    "demo": {
+      "title": "Demo screen",
+      "views": ["demo", "calendar", "control"],
+      "idle": { "home": 30, "ambient": 0 },
+      "people": [{ "id": "sam", "calendars": ["http://127.0.0.1:8123/ical/private"] }],
+      "familyCalendars": [],
+      "rooms": [{ "name": "Den", "devices": ["light.porch"] }],
+      "cameras": [], "scenes": [], "chores": null, "shopping": null,
+      "options": { "greeting": "Hello Sam" }
+    }
+  }
 }

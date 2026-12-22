@@ -14,6 +14,9 @@ Setup, frame takeover and the full `config.json` reference are in the guide: [Fa
 | `server/` | Node 22 API and static file server. Dependencies: `node-ical`, `sharp`, `exif-reader` |
 | `web/live.js` | Loads `/api/data` into `window.DATA` before the upstream screens are built (top-level `await`) |
 | `web/live-hooks.js` | Sends changes made on the frame to the API, refreshes every minute, serves images from the API |
+| `web/screen-shell.js` | Applies each screen's sections, start view and idle times; `App.addView` |
+| `web/screens/<id>.js`, `<id>.css` | A screen's own sections and styles (optional, picked up automatically) |
+| `server/screens/<id>.js` | A screen's own server code (optional, picked up automatically) |
 | `web/prepare-upstream.sh` | Small, checked edits to upstream: demo people, Fahrenheit, no demo clock, no-garage safety |
 | `test/` | A fake Home Assistant, calendar feed and Open-Meteo, plus a Playwright end-to-end test |
 
@@ -35,6 +38,69 @@ The upstream screens change `window.DATA` in place when you tap (for example `de
 
 A refresh waits until nobody has touched the screen for 8 seconds and no sheet is open, so it never yanks a list out from under a finger.
 
+## Several screens from one server
+
+One container serves every wall screen. The top level of `config.json` is the **default** screen at `/`. Each entry under `"screens"` is another one at `/s/<id>/`, and that address is what its kiosk opens. The plan for the three screens in the house is in [Three Dashboards](../../guides/three-dashboards-plan.md).
+
+```json
+"screens": {
+  "salon": {
+    "title": "Salon",
+    "views": ["home", "calendar", "control"],
+    "start": "home",
+    "idle": { "home": 60, "ambient": 0 },
+    "people": [{ "id": "partner", "calendars": ["https://…work calendar…/basic.ics"] }],
+    "familyCalendars": [],
+    "rooms": [{ "name": "Salon", "devices": ["light.salon"] }],
+    "climate": "climate.salon",
+    "chores": null,
+    "shopping": null,
+    "options": { "anything": "this screen's own code needs" }
+  }
+}
+```
+
+- **Inheritance:** a screen starts from the top level and replaces, whole, each section it names. `null` or `[]` switches a section off. **Anything you leave out is inherited**, including locks, cameras and calendars, so name every section you don't want on that screen.
+- **`people`:** ids from the top-level list, or objects. An object with a known id changes only the fields it names (above, her calendars; her name and colour carry over). Calendars set inside a screen are never sent to any other screen.
+- **`views`:** the sidebar sections, in order. Built in: `home`, `calendar`, `tasks`, `shopping`, `photos`, `control`, `agents`. A screen's own sections go in the same list.
+- **`start`:** where it opens and returns to when idle. The first of `views` if left out.
+- **`idle`:** seconds until it returns to the start view (`home`, 60) and until the photo or night screen (`ambient`, 120). `0` means never.
+- **`options`:** passed as is to `server/screens/<id>.js`. Nothing in it reaches the browser unless that code sends it.
+- `title`, `views`, `start`, `idle` and `options` are not inherited. They work at the top level too, for the default screen.
+- `homeAssistant` and the star counts are shared by the whole house. There is no sign-in, so anyone on the LAN can open any screen's address.
+
+### Giving a screen its own code
+
+Both files are optional and named after the screen's id. Nothing else needs editing. `test/screens/` has a small working example.
+
+**`server/screens/<id>.js`** changes the data before it is sent and adds endpoints under `/s/<id>/api/screen/`. Helper modules can sit in `server/`.
+
+```js
+export default function ({ cfg, ha, options }) {
+  return {
+    async transform(data) { data.extra = { next: '…' }; return data; }, // runs on every GET api/data
+    reads:   { scores: async (query) => ({ … }) },                       // GET  api/screen/scores
+    actions: { volume: async (body) => { … } },                          // POST api/screen/volume
+  };
+}
+```
+
+`data.extra` arrives in the browser as `DATA.extra`. If `transform` throws, the request fails and the screen keeps its last data, so a transform that removes private details can't be skipped. Catch errors from optional extras (a scores site being down) inside it, and keep slow fetches in a cache.
+
+**`web/screens/<id>.js`** adds sections. **`web/screens/<id>.css`** styles them. All screens share one bundle, so check the id first and scope the CSS:
+
+```js
+if (LIVE.screen === 'salon') {
+  App.addView('salon', { label: 'Today', icon: 'sun', view: { minutely: true, show(el, opts) { el.innerHTML = '…'; } } });
+}
+```
+
+```css
+.stage[data-screen="salon"] .my-card { … }
+```
+
+`App.addView` creates the sidebar button and the page. List the name in `views` to show it. Icons are the names in upstream's `js/icons.js`. `LIVE.post('screen/volume', body)` and `LIVE.get('screen/scores')` reach this screen's endpoints, `LIVE.refreshSoon(ms)` reloads the data, and `LIVE.failed('the music')` is a ready-made error toast for `.catch`. In server data, write image addresses as `/api/…` and pass them through `App.img`, which adds the screen's prefix.
+
 ## Testing
 
 ```bash
@@ -44,12 +110,14 @@ node test/mock-services.mjs &          # fake HA + iCal + Open-Meteo on :8123
 
 # Build the dashboard once (the Dockerfile does the same)
 git clone https://github.com/wesbos/photo-frame-dashboard /tmp/pfd && git -C /tmp/pfd checkout 346b712b8f3c42e7407baae3c620116ebae9c85e
-sh web/prepare-upstream.sh /tmp/pfd/dashboard && (cd /tmp/pfd/dashboard && npm ci && npx vite build)
+sh web/prepare-upstream.sh /tmp/pfd/dashboard "$PWD/test/screens/web" && (cd /tmp/pfd/dashboard && npm ci && npx vite build)
 
 cd server && TZ=America/New_York CONFIG_PATH=../test/config.test.json HA_TOKEN=test-token \
+  SCREENS_DIR=$PWD/../test/screens/server \
   PUBLIC_DIR=/tmp/pfd/dashboard/dist DATA_DIR=/tmp/fd-data CACHE_DIR=/tmp/fd-data/cache \
   OPEN_METEO_URL=http://127.0.0.1:8123/v1/forecast PORT=8095 node server.js &
 cd .. && node test/e2e.cjs http://localhost:8095 /tmp/shots   # needs Playwright
+node test/screens.cjs http://localhost:8095 /tmp/shots         # a second screen, and that nothing leaks between them
 ```
 
 `test/config.test.json` points `photos.dir` at `/tmp/fd-photos`; change it or create a few JPEGs there. The e2e test taps a light, the thermostat, a scene, play/pause, a chore, and adds and checks off shopping items, then checks each call reached the fake Home Assistant.

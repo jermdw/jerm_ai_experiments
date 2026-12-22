@@ -1,4 +1,4 @@
-// End-to-end check against test/mock-services.mjs and a running server (see test/README.md).
+// End-to-end check against test/mock-services.mjs and a running server (see README.md).
 //   node test/e2e.cjs [http://localhost:8095] [screenshot-dir]
 const { chromium } = require('playwright');
 const BASE = process.argv[2] || 'http://localhost:8095';
@@ -29,7 +29,7 @@ async function waitCall(pred, what) {
   const names = await page.$$eval('.h-lane-head b', (els) => els.map((e) => e.textContent));
   console.log('  lanes:', names.join(', '));
   if (names.join() !== 'Jeremy,Sam,Avery') throw new Error('people lanes wrong');
-  if (await page.$('.rail-item[data-go="agents"]')) throw new Error('agents rail should be hidden');
+  if (await page.isVisible('.rail-item[data-go="agents"]')) throw new Error('agents rail should be hidden');
 
   await page.click('.rail-item[data-go="calendar"]'); await page.waitForTimeout(500); await shot('calendar');
 

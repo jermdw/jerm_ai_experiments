@@ -21,8 +21,8 @@ function todayKey(d = new Date()) {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
-export function createDashboard(cfg, ha) {
-  // ---------------------------------------------------------------- persisted state (stars)
+// Stars and chore history. One store is shared by every screen, so they show the same counts.
+export function createStore() {
   let state = { stars: {}, history: {}, lastReset: todayKey() };
   try { state = { ...state, ...JSON.parse(fs.readFileSync(STATE_PATH, 'utf8')) }; } catch {}
   function save() {
@@ -30,6 +30,10 @@ export function createDashboard(cfg, ha) {
     fs.writeFileSync(STATE_PATH + '.tmp', JSON.stringify(state, null, 2));
     fs.renameSync(STATE_PATH + '.tmp', STATE_PATH);
   }
+  return { state, save };
+}
+
+export function createDashboard(cfg, ha, { state, save }) {
 
   const kids = cfg.people.filter((p) => p.kid).map((p) => p.id);
   const deviceIndex = new Map(); // dashboard id -> { entity, type }
@@ -217,7 +221,11 @@ export function createDashboard(cfg, ha) {
       live: {
         at: new Date().toISOString(),
         homeAssistant: ha.enabled ? (states ? 'ok' : 'unreachable') : 'off',
-        hideAgents: cfg.hideAgents,
+        screen: cfg.id,
+        title: cfg.title,
+        views: cfg.views,
+        start: cfg.start,
+        idle: cfg.idle,
         canAddEvents: !!cfg.addEventsTo,
         shopping: stores.length > 0,
         chores: Object.keys(cfg.chores.lists).length > 0,
@@ -345,35 +353,39 @@ export function createDashboard(cfg, ha) {
     });
   }
 
-  // ---------------------------------------------------------------- daily chore reset
-  // At the first check after midnight: record whether each kid finished every chore, then
-  // reopen completed chores (except ones whose description says "once").
-  async function dailyReset() {
-    const today = todayKey();
-    if (state.lastReset === today || !ha.enabled || !cfg.chores.resetDaily) return;
-    const chores = await loadChores();
-    if (!chores.length && Object.keys(cfg.chores.lists).length) return; // HA unreachable; try again later
-    const day = state.lastReset;
-    state.history[day] = {};
-    for (const k of kids) {
-      const mine = chores.filter((c) => c.who === k);
-      if (mine.length) state.history[day][k] = mine.every((c) => c.done);
-    }
-    for (const [, entity] of Object.entries(cfg.chores.lists)) {
-      let items = [];
-      try { items = await ha.todoItems(entity); } catch { continue; }
-      for (const it of items) {
-        if (it.status === 'completed' && !/\bonce\b/i.test(it.description || '')) {
-          await ha.call('todo', 'update_item', { entity_id: entity, item: it.uid, status: 'needs_action' }).catch(() => {});
-        }
+  return { build, setDevice, setClimate, setMedia, scene, chore, setStars, grocery, addEvent, loadChores, kids };
+}
+
+// ---------------------------------------------------------------- daily chore reset
+// Runs once for the whole house, however many screens show the same lists. At the first check
+// after midnight: record whether each kid finished every chore, then reopen completed chores
+// (except ones whose description says "once").
+export async function dailyReset(screens, ha, { state, save }) {
+  const today = todayKey();
+  if (state.lastReset === today || !ha.enabled) return;
+  const active = screens.filter((s) => s.cfg.chores.resetDaily && Object.keys(s.cfg.chores.lists).length);
+  if (!active.length) { state.lastReset = today; save(); return; } // no chore lists: nothing to record
+  const chores = new Map(); // by id, so a list on two screens counts once
+  for (const s of active) for (const c of await s.dash.loadChores()) chores.set(c.id, c);
+  if (!chores.size) return; // HA unreachable; try again later
+  const day = state.lastReset;
+  state.history[day] = {};
+  for (const k of new Set(active.flatMap((s) => s.dash.kids))) {
+    const mine = [...chores.values()].filter((c) => c.who === k);
+    if (mine.length) state.history[day][k] = mine.every((c) => c.done);
+  }
+  for (const entity of new Set(active.flatMap((s) => Object.values(s.cfg.chores.lists)))) {
+    let items = [];
+    try { items = await ha.todoItems(entity); } catch { continue; }
+    for (const it of items) {
+      if (it.status === 'completed' && !/\bonce\b/i.test(it.description || '')) {
+        await ha.call('todo', 'update_item', { entity_id: entity, item: it.uid, status: 'needs_action' }).catch(() => {});
       }
     }
-    // Keep about two months of history.
-    for (const k of Object.keys(state.history).sort().slice(0, -60)) delete state.history[k];
-    state.lastReset = today;
-    save();
-    console.log('[chores] daily reset done for', day);
   }
-
-  return { build, setDevice, setClimate, setMedia, scene, chore, setStars, grocery, addEvent, dailyReset };
+  // Keep about two months of history.
+  for (const k of Object.keys(state.history).sort().slice(0, -60)) delete state.history[k];
+  state.lastReset = today;
+  save();
+  console.log('[chores] daily reset done for', day);
 }
