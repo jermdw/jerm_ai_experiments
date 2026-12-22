@@ -17,7 +17,7 @@ export function pomodoroConfig(raw = {}) {
   return {
     state: `sensor.${device}_state`,
     remaining: `sensor.${device}_remaining`,
-    completed: `sensor.${device}_completed`,
+    completed: `sensor.${device}_completed_sessions`,
     buttons: {
       toggle: `button.${device}_start_pause`,
       skip: `button.${device}_skip_phase`,

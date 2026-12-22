@@ -23,7 +23,7 @@ const states = new Map([
   st('camera.porch', 'idle', { friendly_name: 'Porch' }),
   st('sensor.tc002_pomodoro_state', 'work', { friendly_name: 'TC002 Pomodoro State' }),
   st('sensor.tc002_pomodoro_remaining', '16:24'),
-  st('sensor.tc002_pomodoro_completed', '2'),
+  st('sensor.tc002_pomodoro_completed_sessions', '2'),
   st('scene.movie_night', 'scening', { friendly_name: 'Movie night' }),
 ].map((s) => [s.entity_id, s]));
 
@@ -116,7 +116,7 @@ function setTimer(t) {
   timer = { ...timer, ...t };
   const left = timer.state === 'paused' || timer.state === 'idle' ? timer.left : Math.round((timer.endsAt - Date.now()) / 1000);
   const a = Math.abs(left);
-  for (const [k, v] of [['state', timer.state], ['remaining', (left < 0 ? '+' : '') + pad(Math.floor(a / 60)) + ':' + pad(a % 60)], ['completed', String(timer.completed)]]) {
+  for (const [k, v] of [['state', timer.state], ['remaining', (left < 0 ? '+' : '') + pad(Math.floor(a / 60)) + ':' + pad(a % 60)], ['completed_sessions', String(timer.completed)]]) {
     const s = states.get('sensor.tc002_pomodoro_' + k);
     s.state = v;
     s.last_updated = new Date().toISOString();

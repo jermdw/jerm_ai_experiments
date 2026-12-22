@@ -11,7 +11,7 @@ const ago = (s) => new Date(NOW - s * 1000).toISOString();
 const ha = (state, remaining, age = 0, completed = '2') => new Map([
   ['sensor.tc002_pomodoro_state', { state }],
   ['sensor.tc002_pomodoro_remaining', { state: remaining, last_updated: ago(age) }],
-  ['sensor.tc002_pomodoro_completed', { state: completed }],
+  ['sensor.tc002_pomodoro_completed_sessions', { state: completed }],
 ]);
 const pomo = pomodoroConfig();
 
