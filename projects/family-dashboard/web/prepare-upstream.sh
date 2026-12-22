@@ -77,3 +77,22 @@ replace js/views/ambient.js "App.setMode('day'); App.go('home');" "App.setMode('
 
 # 8. On a screen with one person, their events are theirs, not "family" events.
 replace js/app.js "return e.people.length >= D.people.length;" "return D.people.length > 1 && e.people.length >= D.people.length;"
+
+# 9. The night screen printed a fixed "House locked · alarm armed". Show the real lock states
+#    instead, and nothing at all on a screen with no locks. There is no alarm integration.
+replace js/views/ambient.js "'<div class=\"nt-lock\">' + App.icon('lock', 20) + ' House locked · alarm armed</div>';" "(function () {
+        var locks = D.devices.filter(function (d) { return d.type === 'lock'; });
+        if (!locks.length) return '';
+        var open = locks.filter(function (d) { return !d.locked; });
+        return '<div class=\"nt-lock\"' + (open.length ? ' style=\"color:#D9482B\"' : '') + '>' + App.icon('lock', 20) + ' ' +
+          (open.length ? App.esc(open.map(function (d) { return d.name; }).join(', ')) + (open.length > 1 ? ' are' : ' is') + ' unlocked'
+            : (locks.length > 1 ? 'All doors locked' : App.esc(locks[0].name) + ' locked')) + '</div>';
+      })();"
+
+# 10. Older WebViews. The Skylight Calendar (kitchen) can ship WebView 95, so build the JS for
+#     Chrome 95; the newer frames run it unchanged. The polaroid photo used the CSS `translate`
+#     property (Chrome 104), so it sat off-centre there: move the offset into its inline transform.
+replace vite.config.js "target: 'chrome106'," "target: 'chrome95',"
+replace css/views/photos.css "  translate: -50% -52%;
+" ""
+replace js/slideshow.js "style=\"transform:rotate(' + rot + 'deg)\"" "style=\"transform:translate(-50%,-52%) rotate(' + rot + 'deg)\""

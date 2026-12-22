@@ -1,0 +1,11 @@
+{
+  "_comment": "Kitchen screen (Skylight Calendar), the main family dashboard. Paste the \"kitchen\" entry into the \"screens\" object of config.json; its kiosk opens https://kitchen.lab.seavy.dev/ (an NPM proxy host for kitchen.lab.seavy.dev to the same container; the server sends it to /s/kitchen/). It inherits the whole top-level family dashboard (people and their calendars, weather, rooms, climate, media, scenes, chores, shopping, photos), so it only names what differs. To leave something off the kitchen, set that section to null or [] here.",
+  "screens": {
+    "kitchen": {
+      "title": "Kitchen",
+      "views": ["home", "calendar", "tasks", "shopping", "control", "photos"],
+      "start": "home",
+      "idle": { "home": 60, "ambient": 120 }
+    }
+  }
+}

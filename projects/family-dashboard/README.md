@@ -17,8 +17,8 @@ Setup, frame takeover and the full `config.json` reference are in the guide: [Fa
 | `web/screen-shell.js` | Applies each screen's sections, start view and idle times; `App.addView` |
 | `web/screens/<id>.js`, `<id>.css` | A screen's own sections and styles (optional, picked up automatically) |
 | `server/screens/<id>.js` | A screen's own server code (optional, picked up automatically) |
-| `examples/` | Config to copy for each screen. The salon one is explained in [Salon Dashboard](../../guides/salon-dashboard.md) |
-| `web/prepare-upstream.sh` | Small, checked edits to upstream: demo people, Fahrenheit, no demo clock, no-garage safety |
+| `examples/` | Config to copy for each screen. The salon one is explained in [Salon Dashboard](../../guides/salon-dashboard.md); `kitchen.json` is the Skylight kitchen screen |
+| `web/prepare-upstream.sh` | Small, checked edits to upstream: demo people, Fahrenheit, no demo clock, no-garage safety, real lock state on the night screen, a Chrome 95 build for the Skylight's older WebView |
 | `test/` | A fake Home Assistant, calendar feed and Open-Meteo, plus a Playwright end-to-end test |
 
 ## How the data flows
