@@ -96,3 +96,18 @@ replace vite.config.js "target: 'chrome106'," "target: 'chrome95',"
 replace css/views/photos.css "  translate: -50% -52%;
 " ""
 replace js/slideshow.js "style=\"transform:rotate(' + rot + 'deg)\"" "style=\"transform:translate(-50%,-52%) rotate(' + rot + 'deg)\""
+
+# 11. Today page "Home" card: with no lock or garage door in the config it said "All locked".
+#     Leave that row out when there is nothing to lock (edit 2 fills in a closed garage).
+replace js/views/home.js "      '<div class=\"h-st-row' + (secure ? '' : ' is-warn') + '\">'" "      (!D.devices.some(function (d) { return d.type === 'lock' || d.type === 'garage'; }) ? '' :
+      '<div class=\"h-st-row' + (secure ? '' : ' is-warn') + '\">'"
+replace js/views/home.js "'<span>' + secText + '</span></div>' +" "'<span>' + secText + '</span></div>') +"
+
+# 12. "Enjoy the quiet." lost the bottoms of its letters: the title clips overflow and its line
+#     height (.95) is shorter than the italic serif's descenders, and with the "Tomorrow starts"
+#     line under it the card squeezed it further. Slightly smaller, taller lines, and no shrinking.
+replace css/views/home.css ".h-hero--empty .h-hero-title { white-space: normal; font-size: 56px; }" ".h-hero--empty .h-hero-title { white-space: normal; font-size: 52px; line-height: 1.08; padding-bottom: .1em; margin: 6px 0; flex-shrink: 0; }"
+
+# 13. A person whose Home Assistant person entity doesn't exist comes with unknown: true from the
+#     server. Show no status for them instead of "Home".
+replace js/views/home.js "var sub = p.home ? 'Home' :" "var sub = p.unknown ? '' : p.home ? 'Home' :"
