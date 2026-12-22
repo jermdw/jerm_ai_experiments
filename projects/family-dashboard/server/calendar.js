@@ -50,6 +50,9 @@ async function fetchFeed(url) {
   return out;
 }
 
+// False until a feed has loaded once, so a screen can tell "no events" from "never reached it".
+export function feedLoaded(url) { return cache.has(url); }
+
 async function feed(url) {
   const hit = cache.get(url);
   if (hit && Date.now() - hit.at < TTL_MS) return hit.events;

@@ -12,13 +12,13 @@
   --copper: #A8431F;     /* only ever means "now" */
   --glow: #FFD27A;       /* only ever means "light on" */
   color: var(--ink);
-  grid-template-columns: 1fr;
 }
-.stage[data-screen="salon"] > .rail { display: none; }
-.stage[data-screen="salon"] > .toasts { left: 0; }
+/* With one section there is nothing to switch to, so the sidebar goes. */
+.stage[data-screen="salon"].is-single { grid-template-columns: 1fr; }
+.stage[data-screen="salon"].is-single > .rail { display: none; }
+.stage[data-screen="salon"].is-single > .toasts { left: 0; }
 .stage[data-screen="salon"] .amb-who,
 .stage[data-screen="salon"] .nt-lock { display: none; }
-.stage[data-screen="salon"] .view { padding: 0; }
 
 .sl { height: 100%; display: grid; grid-template-columns: 410px 1fr 420px; }
 .sl button:focus-visible, .sl input:focus-visible { outline: 3px solid var(--copper); outline-offset: 2px; }

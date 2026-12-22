@@ -50,7 +50,7 @@ Running it again with `https://family.lab.seavy.dev/` puts the frame back.
 
 **Salon**
 
-- **Work calendar:** the schedule is in DaySmart for now. A new Google Calendar replaces it when the home salon goes full time. Which account owns that calendar isn't settled.
+- **Work calendar:** the schedule is in DaySmart for now. A new Google Calendar replaces it when the home salon goes full time. It belongs to her own Google account. Setup is in [Salon Dashboard](salon-dashboard.md).
 - **A/C and lights:** already in Google Home and Home Assistant. Their entity names go in the salon's config.
 - **Music:** Spotify. The overhead speakers and amplifier aren't installed yet.
 

@@ -1,7 +1,7 @@
-// node --test test/salon.test.mjs
+// node --test test/salon-privacy.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSalonPrivacy } from '../server/salon.js';
+import { createSalonPrivacy } from '../server/salon-privacy.js';
 
 const at = { allDay: false, start: '2026-12-22T15:00:00.000Z', end: '2026-12-22T16:00:00.000Z', people: ['her'] };
 const ev = (title, extra = {}) => ({ id: 'ev1', title, loc: '12 Oak St', notes: 'call 770-555-0100', ...at, ...extra });
@@ -49,5 +49,5 @@ test('ids are stable, unique and look like server ids to live-hooks.js', () => {
 });
 
 test('rejects a misspelled setting instead of guessing', () => {
-  assert.throws(() => createSalonPrivacy({ privacy: 'names' }), /salon.privacy/);
+  assert.throws(() => createSalonPrivacy({ privacy: 'names' }), /options.privacy/);
 });

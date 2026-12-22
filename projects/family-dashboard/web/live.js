@@ -62,9 +62,10 @@
 
   window.LIVE = { apply: apply, ok: false, categorize: categorize, screen: SCREEN, prefix: PREFIX, url: url };
 
-  // Up to ~10 s at startup (Wi-Fi often comes up after the kiosk on these frames).
+  // Up to ~8 s at startup (Wi-Fi often comes up after the kiosk on these frames). It has to stay
+  // under 10 s: index.html reloads the page if the app hasn't started by then, over and over.
   async function first() {
-    for (var i = 0; i < 5; i++) {
+    for (var i = 0; i < 4; i++) {
       try {
         var r = await fetch(url('data'), { cache: 'no-store' });
         if (r.ok) { apply(await r.json()); window.LIVE.ok = true; return; }

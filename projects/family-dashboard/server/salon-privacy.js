@@ -21,7 +21,7 @@ const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function createSalonPrivacy(opts = {}) {
   const mode = opts.privacy || 'reveal';
-  if (!PRIVACY.includes(mode)) throw new Error(`"salon.privacy" must be one of ${PRIVACY.join(', ')}`);
+  if (!PRIVACY.includes(mode)) throw new Error(`"options.privacy" must be one of ${PRIVACY.join(', ')}`);
   const phrases = [...(opts.services || SERVICES)].map((s) => s.toLowerCase()).sort((a, b) => b.length - a.length);
   const wordRe = phrases.length ? new RegExp('(?<![\\p{L}\\p{N}])(' + phrases.map(escapeRe).join('|') + ')(?![\\p{L}\\p{N}])', 'giu') : null;
   const plain = new Set((opts.notClients || NOT_CLIENTS).map((s) => s.toLowerCase()));

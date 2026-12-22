@@ -1,23 +1,27 @@
 // Salon screen: today's appointments at their true length, time left with this client, and the
 // room's air, lights and music, all on one page so nothing needs a tab.
 //
-// Loaded after the upstream views. It replaces "home" only when the server says this is the
-// salon screen, so other screens are unaffected.
+// Server side: server/screens/salon.js, which removes client details before they get here.
 (function () {
   'use strict';
   var D = window.DATA;
-  if (!D.live || D.live.screen !== 'salon') return;
+  if (LIVE.screen !== 'salon') return;
   var esc = App.esc, icon = App.icon;
-  var cfg = D.live.salon || {};
-  var OPEN = cfg.open || 9, CLOSE = cfg.close || 18; // hours shown even on an empty day
-  var NO_CALENDAR = cfg.calendar === false; // an empty day and a missing calendar must not look alike
   var REVEAL_MS = 20000, BACK_TO_TODAY_MS = 60000;
   var el = null, dayOffset = 0, backTimer = null;
   var shown = null, hideTimer = null; // the one appointment whose details are showing
 
-  App.$('#stage').dataset.screen = 'salon';
   window.ICONS.next = '<path d="M5 5v14l10-7z" fill="currentColor"/><path d="M19 5v14"/>';
   window.ICONS.prev = '<path d="M19 5v14L9 12z" fill="currentColor"/><path d="M5 5v14"/>';
+
+  // Filled in by the server module. Until the server answers, upstream's demo family is still in
+  // DATA, so nothing below may draw from it: LIVE.ok is checked before every paint.
+  function extra() { return D.extra || {}; }
+  // An empty day and a calendar that can't be read must not look alike.
+  function calendarProblem() {
+    return { none: ['No calendar connected', 'Add hers under "people" in the salon settings.'],
+      error: ['Can’t read the calendar', 'The server couldn’t load it. It tries again every few minutes.'] }[extra().calendar];
+  }
 
   function title(e) { return shown && shown.id === e.id ? shown.title : e.title; }
   function q(sel) { return el.querySelector(sel); }
@@ -52,7 +56,7 @@
     var list = App.timedOn(d);
     // Hours on the clock, not hours since midnight, so the day the clocks change still lines up.
     function hourOf(t) { return t <= d ? 0 : t >= next ? 24 : t.getHours() + t.getMinutes() / 60; }
-    var from = OPEN, to = CLOSE;
+    var from = extra().open, to = extra().close;
     list.forEach(function (e) { from = Math.min(from, Math.floor(hourOf(e.start))); to = Math.max(to, Math.ceil(hourOf(e.end))); });
     if (!dayOffset) { from = Math.min(from, Math.max(6, now.getHours())); to = Math.max(to, Math.min(22, now.getHours() + 1)); }
     function pct(h) { return (h - from) / (to - from) * 100; }
@@ -69,7 +73,7 @@
       return '<button class="sl-ap' + state + ((b - a) / (to - from) * 650 < 52 ? ' is-short' : '') + '" data-ap="' + e.id + '" style="top:' + pct(a) + '%;height:' + (pct(b) - pct(a)) + '%;min-height:28px;left:' + (c.col / c.of * 100) + '%;width:' + (100 / c.of) + '%">' +
         '<b>' + esc(title(e)) + '</b><span>' + (c.of > 1 ? App.fmt.time(e.start, false) : App.fmt.range(e.start, e.end)) + '</span></button>';
     }).join('') + '</div>';
-    if (!list.length) h += '<div class="sl-none">' + (NO_CALENDAR ? 'No calendar connected' : 'No appointments') + '</div>';
+    if (!list.length) h += '<div class="sl-none">' + (calendarProblem() || ['No appointments'])[0] + '</div>';
     var nowH = now.getHours() + now.getMinutes() / 60;
     if (!dayOffset && nowH >= from && nowH <= to) h += '<div class="sl-now" style="top:' + pct(nowH) + '%"></div>';
     return h + '</div>';
@@ -88,7 +92,8 @@
     return '<div class="sl-left ' + (cls || '') + '">' + (h ? h + '<small>hr</small>' : '') + (m || !h ? m + '<small>min</small>' : '') + '</div>';
   }
   function hero() {
-    if (NO_CALENDAR) return '<div class="sl-left is-words">No calendar connected</div><div class="sl-then">Add hers under "people" in the salon settings.</div>';
+    var bad = calendarProblem();
+    if (bad) return '<div class="sl-left is-words">' + bad[0] + '</div><div class="sl-then">' + bad[1] + '</div>';
     var now = App.now(), list = App.timedOn(now);
     var current = list.filter(function (e) { return e.start <= now && e.end > now; }).sort(function (a, b) { return a.end - b.end; });
     var next = list.filter(function (e) { return e.start > now; })[0];
@@ -113,45 +118,50 @@
   }
   function music() {
     var m = D.media;
-    if (m.missing) return '<div class="sl-song"><div><b>No speaker connected</b><span>Add one under "media" in the salon settings.</span></div></div>';
+    if (extra().media !== 'ok') return '<div class="sl-song"><div><b>' + (extra().media === 'none' ? 'No music connected' : 'Music isn’t responding') + '</b><span>' +
+      (extra().media === 'none' ? 'Add a player under "media" in the salon settings.' : 'Check the player in Home Assistant.') + '</span></div></div>';
     return '<div class="sl-song">' + (m.seed ? '<img src="' + esc(App.img(m.seed, 168, 168)) + '" alt="">' : '') +
       '<div><b>' + esc(m.title) + '</b><span>' + esc(m.artist || m.room) + '</span></div>' +
       '<button data-media="previous" aria-label="Previous song">' + icon('prev', 32) + '</button>' +
       '<button class="sl-play" data-media="toggle" aria-label="' + (m.playing ? 'Pause' : 'Play') + '">' + icon(m.playing ? 'pause' : 'play', 38) + '</button>' +
       '<button data-media="next" aria-label="Next song">' + icon('next', 32) + '</button></div>' +
-      (m.volume == null ? '' : '<label class="sl-vol">Volume<input type="range" min="0" max="100" value="' + m.volume + '" data-volume></label>') +
-      (m.picks && m.picks.length ? '<div class="sl-picks">' + m.picks.map(function (p, i) { return '<button data-pick="' + i + '">' + esc(p) + '</button>'; }).join('') + '</div>' : '');
+      (extra().volume == null ? '' : '<label class="sl-vol">Volume<input type="range" min="0" max="100" value="' + extra().volume + '" data-volume></label>') +
+      (extra().picks.length ? '<div class="sl-picks">' + extra().picks.map(function (p, i) { return '<button data-pick="' + i + '">' + esc(p) + '</button>'; }).join('') + '</div>' : '');
   }
 
   // ------------------------------------------------------------ the room
-  var MODES = [['heat', 'Heat'], ['cool', 'Cool'], ['auto', 'Auto'], ['off', 'Off']];
+  var MODES = { heat: 'Heat', cool: 'Cool', auto: 'Auto', dry: 'Dry', off: 'Off' };
   function room() {
     var c = D.climate, off = c.mode === 'off';
     var lights = D.devices.filter(function (d) { return d.type === 'light'; });
     var h = '<div class="sl-h">Air</div>';
-    if (c.missing) h += '<div class="sl-empty">No A/C connected. Add it under "climate" in the salon settings.</div>';
+    if (extra().climate !== 'ok') h += '<div class="sl-empty">' + (extra().climate === 'none' ? 'No A/C connected. Add it under "climate" in the salon settings.' : 'The A/C isn’t responding. Check it in Home Assistant.') + '</div>';
     else {
       h += '<div class="sl-air' + (off ? ' is-off' : '') + '">' +
         (off ? '<span></span><strong>Off</strong><span></span>'
           : '<button data-temp="-1" aria-label="Cooler">' + icon('minus', 40) + '</button><strong>' + Math.round(c.set) + '°</strong><button data-temp="1" aria-label="Warmer">' + icon('plus', 40) + '</button>') +
-        '</div><div class="sl-modes">' + MODES.map(function (m) {
-          return '<button data-mode-set="' + m[0] + '" aria-pressed="' + (c.mode === m[0]) + '" class="' + (c.mode === m[0] ? 'is-on' : '') + '">' + m[1] + '</button>';
+        '</div><div class="sl-modes">' + extra().modes.map(function (m) {
+          return '<button data-mode-set="' + m + '" aria-pressed="' + (c.mode === m) + '" class="' + (c.mode === m ? 'is-on' : '') + '">' + MODES[m] + '</button>';
         }).join('') + '</div><div class="sl-empty">It’s ' + c.current + '° in here' + (typeof c.humidity === 'number' ? ' with ' + c.humidity + '% humidity' : '') + '.</div>';
     }
     h += '<div class="sl-lighthead"><span class="sl-h">Lights</span>' + (lights.length ? '<button data-all>' + (lights.some(function (d) { return d.on; }) ? 'Turn all off' : 'Turn all on') + '</button>' : '') + '</div>';
     h += lights.length ? '<div class="sl-lights">' + lights.map(function (d) {
-      return '<div class="sl-light' + (d.on ? ' is-on' : '') + (d.flaky ? ' is-flaky' : '') + (d.dims && !d.flaky ? '' : ' is-plain') + '"><button data-light="' + d.id + '" aria-pressed="' + d.on + '">' + icon('bulb', 30) + '<span>' + esc(d.name) + '</span></button>' +
-        (d.flaky ? '<span>Not responding</span>' : d.dims ? '<input type="range" min="1" max="100" value="' + (d.on ? d.level : 1) + '" data-level="' + d.id + '" aria-label="' + esc(d.name) + ' brightness">' : '<span>' + (d.on ? 'On' : 'Off') + '</span>') + '</div>';
+      return '<div class="sl-light' + (d.on ? ' is-on' : '') + (d.flaky ? ' is-flaky' : '') + (extra().dims[d.id] && !d.flaky ? '' : ' is-plain') + '"><button data-light="' + d.id + '" aria-pressed="' + d.on + '">' + icon('bulb', 30) + '<span>' + esc(d.name) + '</span></button>' +
+        (d.flaky ? '<span>Not responding</span>' : extra().dims[d.id] ? '<input type="range" min="1" max="100" value="' + (d.on ? d.level : 1) + '" data-level="' + d.id + '" aria-label="' + esc(d.name) + ' brightness">' : '<span>' + (d.on ? 'On' : 'Off') + '</span>') + '</div>';
     }).join('') + '</div>' : '<div class="sl-empty" style="flex:1">No lights connected. Add them under "rooms" in the salon settings.</div>';
     if (D.scenes.length) h += '<div class="sl-scenes">' + D.scenes.slice(0, 3).map(function (s) { return '<button data-scene="' + esc(s.id) + '">' + esc(s.name) + '</button>'; }).join('') + '</div>';
     return h;
   }
 
-  function paintDay() { q('.sl-day').innerHTML = day(); }
-  function paintMid() { q('.sl-top').innerHTML = top(); q('.sl-hero').innerHTML = hero(); }
+  function paintDay() { if (LIVE.ok) q('.sl-day').innerHTML = day(); }
+  function paintMid() { if (LIVE.ok) { q('.sl-top').innerHTML = top(); q('.sl-hero').innerHTML = hero(); } }
   function paintRoom() { q('.sl-room').innerHTML = room(); }
   function paintMusic() { q('.sl-music').innerHTML = music(); }
-  function paint() { paintDay(); paintMid(); paintMusic(); paintRoom(); }
+  function paint() {
+    App.$('#stage').classList.toggle('is-single', !D.live || D.live.views.length < 2);
+    if (LIVE.ok) { paintDay(); paintMid(); paintMusic(); paintRoom(); }
+    else q('.sl-hero').innerHTML = '<div class="sl-left is-words">Can’t reach the home server</div><div class="sl-then">The schedule and controls appear as soon as it answers.</div>';
+  }
 
   // ------------------------------------------------------------ taps
   function hide() {
@@ -164,7 +174,7 @@
     var e = App.findEvent(id);
     if (!e || !e.canReveal) return;
     if (shown && shown.id === id) { hide(); return; }
-    LIVE.post('reveal', { id: id }).then(function (r) {
+    LIVE.post('screen/reveal', { id: id }).then(function (r) {
       if (App.mode !== 'day') return;
       if (r.title === e.title) { App.toast('No name or service could be read from this one. Check her calendar.', { ms: 5000 }); return; }
       clearTimeout(hideTimer);
@@ -174,7 +184,7 @@
     }).catch(function () { App.toast('Couldn’t load the details. Try again in a moment.', { tone: 'error' }); });
   }
   function media(body, what) {
-    LIVE.post('media', body).then(function () { LIVE.later(2500); })
+    LIVE.post('screen/music', body).then(function () { LIVE.refreshSoon(2500); })
       .catch(function () { App.toast('Couldn’t reach the speaker, so ' + what + '.', { tone: 'error' }); });
   }
 
@@ -209,10 +219,10 @@
     if (s.level) {
       var d = D.devices.filter(function (x) { return x.id === s.level; })[0];
       d.on = true; d.level = +ev.target.value; paintRoom();
-    } else if ('volume' in s) { D.media.volume = +ev.target.value; media({ action: 'volume', volume: +ev.target.value }, 'the volume didn’t change'); }
+    } else if ('volume' in s) { extra().volume = +ev.target.value; media({ action: 'volume', volume: +ev.target.value }, 'the volume didn’t change'); }
   }
 
-  App.register('home', {
+  App.addView('salon', { label: 'Salon', icon: 'sun', bleed: true, view: {
     show: function (node) {
       el = node;
       if (!el.querySelector('.sl')) {
@@ -224,17 +234,17 @@
       }
       paint();
     }
-  });
-  // This screen has one page; the others would show other screens' layouts on a stray #hash.
-  Object.keys(App.views).forEach(function (k) { if (k !== 'home') delete App.views[k]; });
+  } });
+  App.startView = 'salon'; // also when the server is out of reach and "views" is unknown
 
   App.on('minute', function () { if (el) { paintDay(); paintMid(); } });
   App.on('mode', function (m) { if (m !== 'day' && el) hide(); });
 
-  // Stay on the schedule while she works. The idle picture waits until the day is over.
+  // Stay on the schedule while she works. If "idle.ambient" is on, it waits until the day is over.
   App.on('second', function () {
+    if (!LIVE.ok) return;
     var now = App.now(), h = now.getHours();
-    var working = h >= OPEN && h < CLOSE || App.timedOn(now).some(function (e) { return e.start - now < 36e5 && e.end > now; });
+    var working = h >= extra().open && h < extra().close || App.timedOn(now).some(function (e) { return e.start - now < 36e5 && e.end > now; });
     if (working && App.mode === 'day') App.resetIdle();
     if (working && App.mode === 'ambient') App.setMode('day');
   });
