@@ -154,6 +154,7 @@ An AWTRIX NG app that shows today's soccer scores from the leagues you follow, a
 │   ├── tc002-pomodoro-timer.md    # Ulanzi TC002 Pomodoro timer (AWTRIX NG Berry + HA MQTT)
 │   ├── tc002-now-playing.md       # Ulanzi TC002 Spotify now playing (HA Spotify + AWTRIX NG blueprint)
 │   ├── family-dashboard-photo-frame.md # Pastigio FRAME156 photo frame as a family dashboard kiosk
+│   ├── salon-dashboard.md         # Salon screen: privacy, calendar, A/C, lights, Spotify
 │   └── three-dashboards-plan.md   # Plan for the salon, office and kitchen dashboards
 ├── projects/
 │   └── family-dashboard/        # Live-data server for the photo-frame dashboard (Docker)

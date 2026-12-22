@@ -17,6 +17,7 @@ Setup, frame takeover and the full `config.json` reference are in the guide: [Fa
 | `web/screen-shell.js` | Applies each screen's sections, start view and idle times; `App.addView` |
 | `web/screens/<id>.js`, `<id>.css` | A screen's own sections and styles (optional, picked up automatically) |
 | `server/screens/<id>.js` | A screen's own server code (optional, picked up automatically) |
+| `examples/` | Config to copy for each screen. The salon one is explained in [Salon Dashboard](../../guides/salon-dashboard.md) |
 | `web/prepare-upstream.sh` | Small, checked edits to upstream: demo people, Fahrenheit, no demo clock, no-garage safety |
 | `test/` | A fake Home Assistant, calendar feed and Open-Meteo, plus a Playwright end-to-end test |
 
@@ -118,6 +119,8 @@ cd server && TZ=America/New_York CONFIG_PATH=../test/config.test.json HA_TOKEN=t
   OPEN_METEO_URL=http://127.0.0.1:8123/v1/forecast PORT=8095 node server.js &
 cd .. && node test/e2e.cjs http://localhost:8095 /tmp/shots   # needs Playwright
 node test/screens.cjs http://localhost:8095 /tmp/shots         # a second screen, and that nothing leaks between them
+node --test test/salon-privacy.test.mjs                         # what the salon screen may say about a client
+PUBLIC_DIR=/tmp/pfd/dashboard/dist node test/salon.cjs /tmp/shots  # the salon screen; starts its own servers
 ```
 
 `test/config.test.json` points `photos.dir` at `/tmp/fd-photos`; change it or create a few JPEGs there. The e2e test taps a light, the thermostat, a scene, play/pause, a chore, and adds and checks off shopping items, then checks each call reached the fake Home Assistant.

@@ -14,6 +14,7 @@
   * [TC002 Spotify Now Playing (AWTRIX NG + HA)](guides/tc002-now-playing.md)
   * [Family Dashboard on a Photo Frame](guides/family-dashboard-photo-frame.md)
   * [Three Dashboards Plan](guides/three-dashboards-plan.md)
+  * [Salon Dashboard](guides/salon-dashboard.md)
 
 * **Projects**
   * [Matchday: TC002 Score Ticker](https://github.com/jermdw/matchday)

@@ -1,0 +1,29 @@
+{
+  "screens": {
+    "salon": {
+      "title": "Salon",
+      "views": ["salon"],
+      "idle": { "home": 0, "ambient": 0 },
+      "people": [
+        { "id": "partner", "person": null, "calendars": ["https://calendar.google.com/calendar/ical/REPLACE/private-REPLACE/basic.ics"] }
+      ],
+      "familyCalendars": [],
+      "addEventsTo": null,
+      "rooms": [{ "name": "Salon", "devices": ["light.REPLACE", { "entity": "light.REPLACE_2", "name": "Mirror lights" }] }],
+      "climate": "climate.REPLACE",
+      "media": { "entity": "media_player.spotify_REPLACE", "room": "Salon" },
+      "scenes": [],
+      "cameras": [],
+      "chores": null,
+      "shopping": null,
+      "photos": null,
+      "options": {
+        "privacy": "reveal",
+        "open": 9,
+        "close": 18,
+        "speaker": null,
+        "playlists": [{ "name": "Salon mix", "id": "spotify:playlist:REPLACE" }]
+      }
+    }
+  }
+}
